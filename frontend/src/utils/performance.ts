@@ -397,7 +397,7 @@ export class WorkerManager {
   }
   
   terminateAll(): void {
-    this.workers.forEach((worker, name) => {
+    this.workers.forEach((worker) => {
       worker.terminate();
     });
     this.workers.clear();
@@ -410,7 +410,7 @@ export const workerManager = new WorkerManager();
 // REACT PERFORMANCE HOOKS
 // ==================================================
 
-import React, { useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useRef, useEffect } from 'react';
 
 /**
  * Memoized callback that only changes when dependencies change
@@ -419,7 +419,17 @@ export const useStableCallback = <T extends (...args: any[]) => any>(
   callback: T,
   deps: React.DependencyList
 ): T => {
-  return useCallback(callback, deps);
+  const callbackRef = useRef<T>(callback);
+  const stableRef = useRef<{ deps: React.DependencyList; fn: T }>();
+  callbackRef.current = callback;
+
+  if (!stableRef.current || !deepEqual(stableRef.current.deps, deps)) {
+    stableRef.current = {
+      deps,
+      fn: ((...args: Parameters<T>) => callbackRef.current(...args)) as T,
+    };
+  }
+  return stableRef.current.fn;
 };
 
 /**

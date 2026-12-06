@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import {
-  CogIcon,
   UserIcon,
   ShieldCheckIcon,
   BellIcon,
@@ -13,7 +12,6 @@ import {
 import clsx from 'clsx';
 
 import { UserService, type UserProfile, type UserSettings } from '../services/user.service';
-import { useAuth } from '../contexts/AuthContext';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
 // ==================================================
@@ -21,7 +19,6 @@ import LoadingSpinner from '../components/UI/LoadingSpinner';
 // ==================================================
 
 const SettingsPage: React.FC = () => {
-  const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
@@ -151,7 +148,7 @@ const SettingsPage: React.FC = () => {
   };
 
   // Handle settings update
-  const handleSettingsUpdate = async (section: keyof UserSettings, updates: any) => {
+  const _handleSettingsUpdate = async (section: keyof UserSettings, updates: any) => {
     if (!userSettings) return;
 
     try {

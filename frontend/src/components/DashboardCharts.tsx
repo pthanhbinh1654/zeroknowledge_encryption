@@ -4,8 +4,6 @@ import {
   Line,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
@@ -159,7 +157,7 @@ const DashboardCharts: React.FC<DashboardChartsProps> = ({ fileStats, securitySt
 
   // Get real data
   // realFileStats and realUsageStats are now managed by useState above
-  const realSecurityStats = getRealSecurityStats();
+  getRealSecurityStats();
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -189,7 +187,7 @@ const DashboardCharts: React.FC<DashboardChartsProps> = ({ fileStats, securitySt
                 color: '#f9fafb'
               }}
               labelFormatter={(label) => `Ngày: ${label}`}
-              formatter={(value, name) => [value, 'Số file mã hóa']}
+              formatter={(value) => [value, 'Số file mã hóa']}
             />
             <Legend />
             <Line
@@ -272,7 +270,7 @@ const DashboardCharts: React.FC<DashboardChartsProps> = ({ fileStats, securitySt
                   color: '#f9fafb'
                 }}
                 labelFormatter={(label) => `Ngày: ${label}`}
-                formatter={(value, name) => [`${value} MB`, 'Dung lượng sử dụng']}
+                formatter={(value) => [`${value} MB`, 'Dung lượng sử dụng']}
               />
               <Area
                 type="monotone"

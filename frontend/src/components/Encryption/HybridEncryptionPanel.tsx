@@ -99,43 +99,57 @@ const HybridEncryptionPanel: React.FC<HybridEncryptionPanelProps> = ({
     }));
 
     try {
-      // Simulate encryption process
-      for (let i = 0; i <= 100; i += 10) {
-        setEncryptionState(prev => ({ 
-          ...prev, 
-          progress: i,
-          currentFile: selectedFiles[0].name
+      const pubKeyBytes = ZeroKnowledgeEncryption.base64ToArrayBuffer(publicKey.trim());
+      const filesArray = Array.from(selectedFiles);
+      const encryptedOutputs: any[] = [];
+
+      for (let idx = 0; idx < filesArray.length; idx++) {
+        const file = filesArray[idx];
+        setEncryptionState(prev => ({
+          ...prev,
+          progress: Math.round(((idx + 0.5) / filesArray.length) * 100),
+          currentFile: file.name,
         }));
-        await new Promise(resolve => setTimeout(resolve, 200));
+
+        const fileBytes = new Uint8Array(await file.arrayBuffer());
+        const enc = await ZeroKnowledgeEncryption.encrypt(fileBytes, {
+          algorithm: 'AES-256-GCM',
+          keyDerivation: 'Argon2id',
+          useKeyWrap: true,
+          keyWrapAlgorithm: keyType,
+          publicKey: pubKeyBytes,
+        });
+        enc.metadata.filename = file.name;
+        enc.metadata.originalSize = file.size;
+
+        encryptedOutputs.push({
+          filename: file.name,
+          algorithm: keyType,
+          size: file.size,
+          encryptedData: enc.encryptedData,
+          metadata: enc.metadata,
+          timestamp: Date.now(),
+        });
       }
 
-      // Simulate successful encryption
-      const result = {
-        filename: selectedFiles[0].name,
-        algorithm: keyType,
-        size: selectedFiles[0].size,
-        timestamp: Date.now()
-      };
+      onEncryptionComplete?.(encryptedOutputs.length === 1 ? encryptedOutputs[0] : encryptedOutputs);
 
-      onEncryptionComplete?.(result);
-      
-      setEncryptionState(prev => ({ 
-        ...prev, 
-        isEncrypting: false, 
-        progress: 100 
+      setEncryptionState(prev => ({
+        ...prev,
+        isEncrypting: false,
+        progress: 100,
       }));
 
-      // Reset form
       setSelectedFiles(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-
     } catch (error) {
-      setEncryptionState(prev => ({ 
-        ...prev, 
-        isEncrypting: false, 
-        error: 'Lỗi trong quá trình mã hóa' 
+      const msg = error instanceof Error ? error.message : 'Lỗi trong quá trình mã hóa';
+      setEncryptionState(prev => ({
+        ...prev,
+        isEncrypting: false,
+        error: msg,
       }));
     }
   };
@@ -159,43 +173,51 @@ const HybridEncryptionPanel: React.FC<HybridEncryptionPanelProps> = ({
     }));
 
     try {
-      // Simulate decryption process
-      for (let i = 0; i <= 100; i += 10) {
-        setEncryptionState(prev => ({ 
-          ...prev, 
-          progress: i,
-          currentFile: selectedFiles[0].name
-        }));
-        await new Promise(resolve => setTimeout(resolve, 200));
-      }
+      const privKeyBytes = ZeroKnowledgeEncryption.base64ToArrayBuffer(privateKey.trim());
+      const file = selectedFiles[0];
+      setEncryptionState(prev => ({
+        ...prev,
+        progress: 50,
+        currentFile: file.name,
+      }));
 
-      // Simulate successful decryption
+      const rawText = await file.text();
+      const parsedBundle = JSON.parse(rawText);
+      const cipherBytes = ZeroKnowledgeEncryption.base64ToArrayBuffer(parsedBundle.encryptedData);
+      const dec = await ZeroKnowledgeEncryption.decrypt(
+        cipherBytes,
+        parsedBundle.metadata,
+        undefined,
+        privKeyBytes
+      );
+
       const result = {
-        filename: selectedFiles[0].name,
+        filename: parsedBundle.metadata?.filename || file.name,
         algorithm: keyType,
-        size: selectedFiles[0].size,
-        timestamp: Date.now()
+        size: dec.decryptedData.length,
+        decryptedData: dec.decryptedData,
+        verified: dec.verified,
+        timestamp: Date.now(),
       };
 
       onDecryptionComplete?.(result);
-      
-      setEncryptionState(prev => ({ 
-        ...prev, 
-        isDecrypting: false, 
-        progress: 100 
+
+      setEncryptionState(prev => ({
+        ...prev,
+        isDecrypting: false,
+        progress: 100,
       }));
 
-      // Reset form
       setSelectedFiles(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-
     } catch (error) {
-      setEncryptionState(prev => ({ 
-        ...prev, 
-        isDecrypting: false, 
-        error: 'Lỗi trong quá trình giải mã' 
+      const msg = error instanceof Error ? error.message : 'Lỗi trong quá trình giải mã';
+      setEncryptionState(prev => ({
+        ...prev,
+        isDecrypting: false,
+        error: msg,
       }));
     }
   };

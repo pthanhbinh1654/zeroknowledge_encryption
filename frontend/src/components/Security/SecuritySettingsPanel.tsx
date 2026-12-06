@@ -8,7 +8,6 @@ import {
   TextField,
   Button,
   Box,
-  Divider,
   Alert,
   Chip
 } from '@mui/material';
@@ -51,7 +50,7 @@ const SecuritySettingsPanel: React.FC<SecuritySettingsPanelProps> = ({
       setNewPassword('');
       setConfirmPassword('');
       alert('Đổi mật khẩu thành công');
-    } catch (error) {
+    } catch {
       alert('Lỗi đổi mật khẩu');
     } finally {
       setIsChangingPassword(false);

@@ -1,0 +1,649 @@
+import React, { useRef, useState } from 'react';
+import { toast } from 'react-hot-toast';
+import {
+  ArrowDownTrayIcon,
+  CloudArrowUpIcon,
+  DocumentIcon,
+  FolderIcon,
+  KeyIcon,
+  LockClosedIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+} from '@heroicons/react/24/outline';
+import clsx from 'clsx';
+import {
+  FolderEncryption,
+  MultiFileEncryption,
+  ZeroKnowledgeEncryption,
+  ZeroKnowledgeUtils,
+  packZkenc,
+  type EncryptionResult,
+  type KeyPair,
+  type SymmetricAlgorithm,
+} from '../crypto';
+import { ApiClient } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
+
+interface EncryptOutcome {
+  containerBytes: Uint8Array;
+  downloadFilename: string;
+  result: EncryptionResult;
+  elapsedMs: number;
+  generatedKemKeyPair?: KeyPair;
+  generatedSignKeyPair?: KeyPair;
+}
+
+const CHUNK_THRESHOLD_BYTES = 50 * 1024 * 1024; // 50 MB
+
+const StudioEncryptPage: React.FC = () => {
+  const { isAuthenticated } = useAuth();
+  const { t } = useLanguage();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  const [files, setFiles] = useState<File[]>([]);
+  const [isFolderSelection, setIsFolderSelection] = useState(false);
+
+  // Core crypto choices
+  const [protectionMode, setProtectionMode] = useState<'password' | 'hybrid'>('password');
+  const [algorithm, setAlgorithm] = useState<SymmetricAlgorithm>('AES-256-GCM');
+  const [kdf, setKdf] = useState<'Argon2id' | 'PBKDF2' | 'Scrypt'>('Argon2id');
+  const [password, setPassword] = useState('');
+
+  // Hybrid key wrap (X25519 / ML-KEM-1024)
+  const [kemAlgorithm, setKemAlgorithm] = useState<'Kyber1024' | 'X25519'>('Kyber1024');
+  const [recipientPublicKey, setRecipientPublicKey] = useState('');
+  const [ephemeralKemPair, setEphemeralKemPair] = useState<KeyPair | null>(null);
+
+  // Optional detached digital signature
+  const [enableSigning, setEnableSigning] = useState(false);
+  const [signingAlgorithm, setSigningAlgorithm] = useState<'Dilithium3' | 'Dilithium5' | 'Ed25519'>('Dilithium3');
+  const [ephemeralSignPair, setEphemeralSignPair] = useState<KeyPair | null>(null);
+
+  const [isEncrypting, setIsEncrypting] = useState(false);
+  const [isUploadingVault, setIsUploadingVault] = useState(false);
+  const [outcome, setOutcome] = useState<EncryptOutcome | null>(null);
+
+  const handleFilesChosen = (picked: File[], folder: boolean) => {
+    if (picked.length === 0) return;
+    setFiles(picked);
+    setIsFolderSelection(folder);
+    setOutcome(null);
+  };
+
+  const handleGeneratePassword = () => {
+    const generated = ZeroKnowledgeUtils.generateRandomPassword(20);
+    setPassword(generated);
+    toast.success(t('Generated 20-char CSPRNG password', 'Đã tạo mật khẩu ngẫu nhiên 20 ký tự'));
+  };
+
+  const handleGenerateKemPair = async () => {
+    try {
+      const kp = await ZeroKnowledgeEncryption.generateKeyPair(kemAlgorithm);
+      setEphemeralKemPair(kp);
+      setRecipientPublicKey(ZeroKnowledgeEncryption.arrayBufferToBase64(kp.publicKey));
+      toast.success(
+        t(
+          `Generated ${kemAlgorithm} keypair — save the private key to decrypt!`,
+          `Đã tạo cặp khóa ${kemAlgorithm} — hãy lưu khóa bí mật để giải mã!`
+        )
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Key generation failed');
+    }
+  };
+
+  const downloadBlob = (data: Uint8Array | string, filename: string, mime = 'application/octet-stream') => {
+    const blob =
+      typeof data === 'string'
+        ? new Blob([data], { type: mime })
+        : new Blob([data.buffer as ArrayBuffer], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleEncrypt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (files.length === 0) {
+      toast.error(t('Select at least one file or folder', 'Vui lòng chọn ít nhất một tệp hoặc thư mục'));
+      return;
+    }
+
+    if (protectionMode === 'password' && password.length < 4) {
+      toast.error(t('Enter a password (at least 4 characters)', 'Nhập mật khẩu (tối thiểu 4 ký tự)'));
+      return;
+    }
+
+    if (protectionMode === 'hybrid' && !recipientPublicKey.trim()) {
+      toast.error(
+        t(
+          'Paste a recipient public key or click "Generate Keypair"',
+          'Dán khóa công khai người nhận hoặc nhấn "Tạo cặp khóa"'
+        )
+      );
+      return;
+    }
+
+    setIsEncrypting(true);
+    setOutcome(null);
+
+    try {
+      const t0 = performance.now();
+
+      let signPair = ephemeralSignPair;
+      if (enableSigning && (!signPair || signPair.algorithm !== signingAlgorithm)) {
+        signPair = await ZeroKnowledgeEncryption.generateKeyPair(signingAlgorithm);
+        setEphemeralSignPair(signPair);
+      }
+
+      const publicKeyBytes =
+        protectionMode === 'hybrid'
+          ? ZeroKnowledgeEncryption.base64ToArrayBuffer(recipientPublicKey.trim())
+          : undefined;
+
+      const options = {
+        algorithm,
+        keyDerivation: kdf,
+        password: protectionMode === 'password' ? password : undefined,
+        useKeyWrap: protectionMode === 'hybrid',
+        keyWrapAlgorithm: protectionMode === 'hybrid' ? kemAlgorithm : undefined,
+        publicKey: publicKeyBytes,
+        enableSigning,
+        signingAlgorithm: enableSigning ? signingAlgorithm : undefined,
+        privateKey: enableSigning && signPair ? signPair.privateKey : undefined,
+      };
+
+      let result: EncryptionResult;
+      if (isFolderSelection || files.some((f) => f.webkitRelativePath?.includes('/'))) {
+        const folderName = files[0].webkitRelativePath?.split('/')[0] || 'folder';
+        result = await FolderEncryption.encryptFolder(files, folderName, options);
+      } else if (files.length > 1) {
+        result = await MultiFileEncryption.encryptMultipleFiles(files, options);
+      } else if (files[0].size > CHUNK_THRESHOLD_BYTES) {
+        result = await ZeroKnowledgeEncryption.encryptLargeFile(files[0], options);
+      } else {
+        result = await ZeroKnowledgeEncryption.encryptFile(files[0], options);
+      }
+
+      // Attach signing public key for self-contained verification on decrypt
+      if (enableSigning && signPair) {
+        result.metadata.publicKeyId = ZeroKnowledgeEncryption.arrayBufferToBase64(signPair.publicKey);
+      }
+
+      const containerBytes = packZkenc(result.encryptedData, result.metadata);
+      const baseName = result.metadata.filename || files[0].name || 'encrypted';
+      const downloadFilename = baseName.endsWith('.zkenc') ? baseName : `${baseName}.zkenc`;
+      const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
+
+      setOutcome({
+        containerBytes,
+        downloadFilename,
+        result,
+        elapsedMs,
+        generatedKemKeyPair: protectionMode === 'hybrid' ? ephemeralKemPair || undefined : undefined,
+        generatedSignKeyPair: enableSigning ? signPair || undefined : undefined,
+      });
+
+      toast.success(
+        t(`Encrypted into ${downloadFilename} in ${elapsedMs} ms`, `Đã mã hóa thành ${downloadFilename} trong ${elapsedMs} ms`)
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('Encryption failed', 'Mã hóa thất bại'));
+    } finally {
+      setIsEncrypting(false);
+    }
+  };
+
+  const handleSaveToVault = async () => {
+    if (!outcome || !isAuthenticated) return;
+    setIsUploadingVault(true);
+    try {
+      const formData = new FormData();
+      const encBlob = new Blob([outcome.result.encryptedData.buffer as ArrayBuffer], {
+        type: 'application/octet-stream',
+      });
+      formData.append('file', encBlob, outcome.downloadFilename);
+      formData.append(
+        'encryption_data',
+        JSON.stringify({
+          filename: outcome.result.metadata.filename,
+          original_size: outcome.result.metadata.originalSize,
+          encryption_algorithm: outcome.result.metadata.algorithm,
+          key_derivation_function: outcome.result.metadata.keyDerivation,
+          key_wrap_algorithm: outcome.result.metadata.keyWrapAlgorithm,
+          salt: outcome.result.metadata.salt,
+          iv: outcome.result.metadata.iv,
+          checksum: outcome.result.metadata.checksum,
+          wrapped_key: outcome.result.metadata.wrappedKey,
+          signature: outcome.result.metadata.signature,
+          auth_tag: outcome.result.metadata.authTag,
+          public_key_signature: outcome.result.metadata.publicKeyId,
+          signature_algorithm: outcome.result.metadata.signatureAlgorithm,
+        })
+      );
+      await ApiClient.uploadFile('/encrypted/upload', formData);
+      toast.success(t('Saved encrypted ciphertext to your Vault', 'Đã lưu bản mã lên Vault của bạn'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('Vault upload failed', 'Tải lên Vault thất bại'));
+    } finally {
+      setIsUploadingVault(false);
+    }
+  };
+
+  const totalInputBytes = files.reduce((sum, f) => sum + f.size, 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Compact Hero */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
+            {t('Encrypt Files & Folders (.zkenc)', 'Mã hóa Tệp & Thư mục (.zkenc)')}
+          </h1>
+          <p className="text-sm text-secondary-600 dark:text-secondary-400 mt-1">
+            {t(
+              'Encrypt locally in your browser with AES-256-GCM / XChaCha20-Poly1305, optional Post-Quantum ML-KEM-1024 key wrap, and ML-DSA-65/87 signatures. No account required.',
+              'Mã hóa trực tiếp trên trình duyệt bằng AES-256-GCM / XChaCha20-Poly1305, tùy chọn bọc khóa kháng lượng tử ML-KEM-1024 và chữ ký ML-DSA-65/87. Không cần tài khoản.'
+            )}
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleEncrypt} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: File drop & options */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* File / Folder Selector */}
+          <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-secondary-500 dark:text-secondary-400">
+                1. {t('Select Input', 'Chọn dữ liệu')}
+              </h2>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800"
+                >
+                  <DocumentIcon className="h-4 w-4" />
+                  {t('Choose Files', 'Chọn Tệp')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => folderInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800"
+                >
+                  <FolderIcon className="h-4 w-4" />
+                  {t('Choose Folder', 'Chọn Thư mục')}
+                </button>
+              </div>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              data-testid="encrypt-file-input"
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => handleFilesChosen(Array.from(e.target.files || []), false)}
+            />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+              className="hidden"
+              onChange={(e) => handleFilesChosen(Array.from(e.target.files || []), true)}
+            />
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleFilesChosen(Array.from(e.dataTransfer.files || []), false);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              className="cursor-pointer rounded-lg border-2 border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 p-6 text-center transition-colors"
+            >
+              {files.length === 0 ? (
+                <div className="space-y-1">
+                  <LockClosedIcon className="h-8 w-8 mx-auto text-secondary-400" />
+                  <p className="text-sm font-medium">
+                    {t('Drop files here or click to browse', 'Kéo thả tệp vào đây hoặc nhấn để chọn')}
+                  </p>
+                  <p className="text-xs text-secondary-500">
+                    {t('Single file, multiple files (ZIP), or full folder hierarchy', 'Tệp đơn, nhiều tệp (ZIP), hoặc nguyên cấu trúc thư mục')}
+                  </p>
+                </div>
+              ) : (
+                <div className="text-left space-y-1.5">
+                  <div className="text-sm font-semibold text-primary-600 dark:text-primary-400">
+                    {files.length} {t('file(s) selected', 'tệp đã chọn')} ·{' '}
+                    {ZeroKnowledgeEncryption.formatFileSize(totalInputBytes)}
+                  </div>
+                  <ul className="text-xs text-secondary-600 dark:text-secondary-400 max-h-24 overflow-y-auto space-y-0.5">
+                    {files.slice(0, 6).map((f, idx) => (
+                      <li key={`${f.name}-${idx}`} className="truncate">
+                        • {f.webkitRelativePath || f.name} ({ZeroKnowledgeEncryption.formatFileSize(f.size)})
+                      </li>
+                    ))}
+                    {files.length > 6 && (
+                      <li>... +{files.length - 6} {t('more', 'tệp nữa')}</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Protection Mode & Algorithms */}
+          <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-secondary-500 dark:text-secondary-400">
+              2. {t('Encryption Settings', 'Cấu hình mật mã')}
+            </h2>
+
+            {/* Mode switcher */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="mode-password"
+                onClick={() => setProtectionMode('password')}
+                className={clsx(
+                  'px-3 py-2.5 rounded-lg border text-sm font-medium text-left transition-colors',
+                  protectionMode === 'password'
+                    ? 'border-primary-600 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300'
+                    : 'border-secondary-200 dark:border-secondary-700 hover:bg-secondary-50 dark:hover:bg-secondary-800'
+                )}
+              >
+                <div className="font-semibold">{t('Password (KDF)', 'Mật khẩu (KDF)')}</div>
+                <div className="text-xs opacity-80">Argon2id / PBKDF2 / Scrypt</div>
+              </button>
+              <button
+                type="button"
+                data-testid="mode-hybrid"
+                onClick={() => setProtectionMode('hybrid')}
+                className={clsx(
+                  'px-3 py-2.5 rounded-lg border text-sm font-medium text-left transition-colors',
+                  protectionMode === 'hybrid'
+                    ? 'border-primary-600 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300'
+                    : 'border-secondary-200 dark:border-secondary-700 hover:bg-secondary-50 dark:hover:bg-secondary-800'
+                )}
+              >
+                <div className="font-semibold flex items-center gap-1">
+                  <SparklesIcon className="h-4 w-4" />
+                  {t('Post-Quantum Hybrid', 'Mã hóa Lai PQC')}
+                </div>
+                <div className="text-xs opacity-80">ML-KEM-1024 (FIPS 203) / X25519</div>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  {t('Symmetric AEAD Cipher', 'Thuật toán đối xứng AEAD')}
+                </label>
+                <select
+                  data-testid="cipher-select"
+                  value={algorithm}
+                  onChange={(e) => setAlgorithm(e.target.value as SymmetricAlgorithm)}
+                  className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
+                >
+                  <option value="AES-256-GCM">AES-256-GCM (WebCrypto Hardware)</option>
+                  <option value="XChaCha20-Poly1305">XChaCha20-Poly1305 (192-bit nonce)</option>
+                  <option value="Camellia-CTR-HMAC">Camellia-CTR-HMAC (Encrypt-then-MAC)</option>
+                </select>
+              </div>
+
+              {protectionMode === 'password' ? (
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    {t('Key Derivation Function', 'Hàm dẫn xuất khóa (KDF)')}
+                  </label>
+                  <select
+                    data-testid="kdf-select"
+                    value={kdf}
+                    onChange={(e) => setKdf(e.target.value as 'Argon2id' | 'PBKDF2' | 'Scrypt')}
+                    className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
+                  >
+                    <option value="Argon2id">Argon2id (OWASP RFC 9106)</option>
+                    <option value="PBKDF2">PBKDF2-HMAC-SHA256 (100k iter)</option>
+                    <option value="Scrypt">Scrypt (N=16384)</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    {t('Key Encapsulation (KEM)', 'Đóng gói khóa (KEM)')}
+                  </label>
+                  <select
+                    data-testid="kem-select"
+                    value={kemAlgorithm}
+                    onChange={(e) => {
+                      setKemAlgorithm(e.target.value as 'Kyber1024' | 'X25519');
+                      setEphemeralKemPair(null);
+                      setRecipientPublicKey('');
+                    }}
+                    className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
+                  >
+                    <option value="Kyber1024">ML-KEM-1024 / Kyber1024 (NIST FIPS 203 — Post-Quantum)</option>
+                    <option value="X25519">X25519 ECDH (Classical)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {protectionMode === 'password' ? (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold">
+                    {t('Encryption Password', 'Mật khẩu mã hóa')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleGeneratePassword}
+                    className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline"
+                  >
+                    {t('Generate strong password', 'Sinh mật khẩu mạnh')}
+                  </button>
+                </div>
+                <input
+                  data-testid="encrypt-password-input"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('Enter password (never sent to any server)', 'Nhập mật khẩu (không gửi lên server)')}
+                  className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
+                />
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold">
+                    {t('Recipient Public Key (Base64)', 'Khóa công khai người nhận (Base64)')}
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="generate-kem-btn"
+                    onClick={handleGenerateKemPair}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+                  >
+                    <KeyIcon className="h-3.5 w-3.5" />
+                    {t(`Generate ${kemAlgorithm} Keypair`, `Tạo cặp khóa ${kemAlgorithm}`)}
+                  </button>
+                </div>
+                <textarea
+                  data-testid="recipient-pubkey-input"
+                  rows={3}
+                  value={recipientPublicKey}
+                  onChange={(e) => setRecipientPublicKey(e.target.value)}
+                  placeholder={t('Paste Base64 public key or click Generate above', 'Dán khóa công khai Base64 hoặc nhấn Tạo cặp khóa ở trên')}
+                  className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-xs font-mono"
+                />
+              </div>
+            )}
+
+            {/* Detached PQC Signature toggle */}
+            <div className="pt-2 border-t border-secondary-100 dark:border-secondary-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+                <input
+                  data-testid="enable-signing-checkbox"
+                  type="checkbox"
+                  checked={enableSigning}
+                  onChange={(e) => setEnableSigning(e.target.checked)}
+                  className="rounded border-secondary-300 text-primary-600 focus:ring-primary-500"
+                />
+                <span>{t('Attach Detached Digital Signature', 'Đính kèm Chữ ký số tách biệt')}</span>
+              </label>
+
+              {enableSigning && (
+                <select
+                  data-testid="sig-algo-select"
+                  value={signingAlgorithm}
+                  onChange={(e) => {
+                    setSigningAlgorithm(e.target.value as 'Dilithium3' | 'Dilithium5' | 'Ed25519');
+                    setEphemeralSignPair(null);
+                  }}
+                  className="rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-2.5 py-1.5 text-xs"
+                >
+                  <option value="Dilithium3">ML-DSA-65 / Dilithium3 (NIST FIPS 204)</option>
+                  <option value="Dilithium5">ML-DSA-87 / Dilithium5 (NIST FIPS 204)</option>
+                  <option value="Ed25519">Ed25519 (Classical)</option>
+                </select>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              data-testid="encrypt-submit-btn"
+              disabled={isEncrypting || files.length === 0}
+              className="w-full py-2.5 px-4 rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <LockClosedIcon className="h-4 w-4" />
+              {isEncrypting
+                ? t('Encrypting locally...', 'Đang mã hóa cục bộ...')
+                : t('Encrypt to .zkenc Container', 'Mã hóa thành tệp .zkenc')}
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Output & Metrics Panel */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-secondary-500 dark:text-secondary-400 mb-3">
+              3. {t('Encrypted Output', 'Kết quả mã hóa')}
+            </h2>
+
+            {!outcome ? (
+              <div className="py-10 text-center text-sm text-secondary-500 dark:text-secondary-400 space-y-2">
+                <ShieldCheckIcon className="h-10 w-10 mx-auto text-secondary-300 dark:text-secondary-700" />
+                <p>
+                  {t(
+                    'Your self-contained .zkenc v1 file and cryptographic metrics will appear here.',
+                    'Tệp .zkenc v1 tự chứa metadata và thông số mật mã sẽ hiển thị tại đây.'
+                  )}
+                </p>
+              </div>
+            ) : (
+              <div data-testid="encrypt-result-card" className="space-y-4">
+                <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+                  <div className="text-sm font-semibold text-emerald-800 dark:text-emerald-300 truncate">
+                    {outcome.downloadFilename}
+                  </div>
+                  <div className="text-xs text-emerald-700 dark:text-emerald-400 mt-1 grid grid-cols-2 gap-1">
+                    <span>{t('Format', 'Định dạng')}: .zkenc v1</span>
+                    <span>{t('Time', 'Thời gian')}: {outcome.elapsedMs} ms</span>
+                    <span>
+                      {t('Cipher', 'Thuật toán')}: {outcome.result.metadata.algorithm}
+                    </span>
+                    <span>
+                      {t('Size', 'Kích thước')}: {ZeroKnowledgeEncryption.formatFileSize(outcome.containerBytes.byteLength)}
+                    </span>
+                    {outcome.result.metadata.keyWrapAlgorithm && (
+                      <span>KEM: {outcome.result.metadata.keyWrapAlgorithm}</span>
+                    )}
+                    {outcome.result.metadata.signatureAlgorithm && (
+                      <span>{t('Signed', 'Chữ ký')}: {outcome.result.metadata.signatureAlgorithm}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    data-testid="download-zkenc-btn"
+                    onClick={() => downloadBlob(outcome.containerBytes, outcome.downloadFilename)}
+                    className="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                  >
+                    <ArrowDownTrayIcon className="h-4 w-4" />
+                    {t('Download .zkenc File', 'Tải xuống tệp .zkenc')}
+                  </button>
+
+                  {outcome.generatedKemKeyPair && (
+                    <button
+                      type="button"
+                      data-testid="download-kem-privkey-btn"
+                      onClick={() =>
+                        downloadBlob(
+                          ZeroKnowledgeEncryption.arrayBufferToBase64(outcome.generatedKemKeyPair!.privateKey),
+                          `${outcome.generatedKemKeyPair!.algorithm}_private_key.txt`,
+                          'text/plain'
+                        )
+                      }
+                      className="w-full py-2 px-4 rounded-lg border border-amber-400 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center justify-center gap-2"
+                    >
+                      <KeyIcon className="h-4 w-4" />
+                      {t(
+                        `Save ${outcome.generatedKemKeyPair.algorithm} Private Key (Required to Decrypt!)`,
+                        `Lưu Khóa bí mật ${outcome.generatedKemKeyPair.algorithm} (Bắt buộc để giải mã!)`
+                      )}
+                    </button>
+                  )}
+
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      disabled={isUploadingVault}
+                      onClick={handleSaveToVault}
+                      className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 text-xs font-semibold flex items-center justify-center gap-2"
+                    >
+                      <CloudArrowUpIcon className="h-4 w-4" />
+                      {isUploadingVault
+                        ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
+                        : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Self-Hosted Vault')}
+                    </button>
+                  )}
+                </div>
+
+                {outcome.generatedKemKeyPair && (
+                  <div className="text-xs space-y-1">
+                    <div className="font-semibold text-secondary-700 dark:text-secondary-300">
+                      {t('Generated Private Key (Base64 — copy or download):', 'Khóa bí mật vừa tạo (Base64 — sao chép hoặc tải về):')}
+                    </div>
+                    <textarea
+                      readOnly
+                      data-testid="generated-kem-privkey-text"
+                      rows={2}
+                      value={ZeroKnowledgeEncryption.arrayBufferToBase64(
+                        outcome.generatedKemKeyPair.privateKey
+                      )}
+                      className="w-full rounded border border-secondary-200 dark:border-secondary-700 bg-secondary-50 dark:bg-secondary-950 p-2 font-mono text-[11px]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export default StudioEncryptPage;

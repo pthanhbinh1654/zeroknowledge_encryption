@@ -2,6 +2,7 @@
 // This provides persistent storage with sessionStorage as backup for offline access
 
 import ApiClient from '../lib/api';
+import { ZeroKnowledgeEncryption } from '../crypto/zero_knowledge';
 
 export interface SessionFile {
   id: string;
@@ -278,8 +279,8 @@ class SessionFileManager {
   // Persist file to MongoDB
   private static async persistToMongoDB(file: SessionFile): Promise<any> {
     try {
-      // Convert Uint8Array to base64 for transmission
-      const encryptedDataBase64 = btoa(String.fromCharCode(...file.encryptedData));
+      // Convert Uint8Array to base64 safely (chunked, avoids stack overflow on large files)
+      const encryptedDataBase64 = ZeroKnowledgeEncryption.arrayBufferToBase64(file.encryptedData);
 
       const fileData = {
         filename: file.filename,
@@ -295,7 +296,7 @@ class SessionFileManager {
         timestamp: file.timestamp
       };
 
-      const response = await ApiClient.post('/files/persist', fileData);
+      const response = await ApiClient.post('/encrypted/persist', fileData);
       return response;
     } catch (error) {
       console.error('Error persisting to MongoDB:', error);
@@ -313,7 +314,7 @@ class SessionFileManager {
         return [];
       }
 
-      const response = await ApiClient.get('/encrypted/user-files');
+      const response = await ApiClient.get<{ files?: Record<string, unknown>[] }>('/encrypted/user-files');
       const mongoFiles = response.files || [];
 
       console.log('📊 MongoDB files received:', mongoFiles);
@@ -372,7 +373,7 @@ class SessionFileManager {
           isPersisted: true
         };
       });
-    } catch (error) {
+    } catch {
       console.log('MongoDB not available, using local storage only');
       return [];
     }

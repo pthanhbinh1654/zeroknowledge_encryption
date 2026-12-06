@@ -1,7 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import {
-  KeyIcon,
   DocumentIcon,
   ShieldCheckIcon,
   CpuChipIcon,
@@ -11,7 +10,7 @@ import {
   EyeSlashIcon,
 } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
-import { ZeroKnowledgeEncryption } from '../crypto/zero_knowledge';
+import { ZeroKnowledgeEncryption, type FileMetadata, type SymmetricAlgorithm } from '../crypto/zero_knowledge';
 
 interface KeyPair {
   privateKey: Uint8Array;
@@ -25,6 +24,7 @@ interface HybridEncryptionResult {
   symmetric_algo: string;
   asymmetric_algo: string;
   original_filename: string;
+  metadata?: FileMetadata;
 }
 
 const HybridEncryptPage: React.FC = () => {
@@ -139,7 +139,7 @@ const HybridEncryptPage: React.FC = () => {
         const content = await loadFileContent(file);
         setPublicKeyInput(content);
         toast.success('Đã load public key từ file');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi đọc file public key');
       }
     }
@@ -152,24 +152,13 @@ const HybridEncryptPage: React.FC = () => {
         const content = await loadFileContent(file);
         setPrivateKeyInput(content);
         toast.success('Đã load private key từ file');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi đọc file private key');
       }
     }
   };
 
-  // Mock crypto functions (these would need to be implemented in the actual crypto module)
-  const mockEncryptAES = async (data: Uint8Array, key: Uint8Array): Promise<Uint8Array> => {
-    // This is a mock - implement actual AES-256-GCM encryption
-    return new Uint8Array([...data, ...key.slice(0, 16)]);
-  };
-
-  const mockEncryptWithX25519 = async (data: Uint8Array, publicKey: Uint8Array): Promise<Uint8Array> => {
-    // This is a mock - implement actual X25519 key encryption
-    return new Uint8Array([...data, ...publicKey.slice(0, 16)]);
-  };
-
-  // Hybrid encryption
+  // Hybrid encryption using real ZeroKnowledgeEncryption (X25519 / ML-KEM-1024 + AEAD)
   const encryptFile = async () => {
     if (!selectedFile || !publicKeyInput.trim()) {
       toast.error('Vui lòng chọn file và nhập public key');
@@ -180,45 +169,30 @@ const HybridEncryptPage: React.FC = () => {
     try {
       const fileData = new Uint8Array(await selectedFile.arrayBuffer());
       const publicKey = parseKeyInput(publicKeyInput);
-      
-      // Generate random symmetric key
-      const symmetricKey = crypto.getRandomValues(new Uint8Array(32)); // 256-bit key
-      
-      // Encrypt data with symmetric algorithm (using mock for now)
-      let ciphertext: Uint8Array;
-      switch (symmetricAlgorithm) {
-        case 'AES-256-GCM':
-          ciphertext = await mockEncryptAES(fileData, symmetricKey);
-          break;
-        case 'XChaCha20-Poly1305':
-          // Mock implementation
-          ciphertext = await mockEncryptAES(fileData, symmetricKey);
-          break;
-        case 'Serpent-256-GCM':
-          // Mock implementation
-          ciphertext = await mockEncryptAES(fileData, symmetricKey);
-          break;
-        default:
-          throw new Error('Thuật toán đối xứng không được hỗ trợ');
-      }
-      
-      // Encrypt symmetric key with public key (using mock for now)
-      let encryptedKey: Uint8Array;
-      if (asymmetricAlgorithm === 'X25519') {
-        encryptedKey = await mockEncryptWithX25519(symmetricKey, publicKey);
-      } else {
-        // Mock Kyber1024
-        encryptedKey = await mockEncryptWithX25519(symmetricKey, publicKey);
-      }
-      
+
+      const resolvedSymAlgo: SymmetricAlgorithm =
+        symmetricAlgorithm === 'Serpent-256-GCM'
+          ? 'Camellia-CTR-HMAC'
+          : symmetricAlgorithm;
+
+      const encResult = await ZeroKnowledgeEncryption.encrypt(fileData, {
+        algorithm: resolvedSymAlgo,
+        keyDerivation: 'Argon2id',
+        useKeyWrap: true,
+        publicKey,
+        keyWrapAlgorithm: asymmetricAlgorithm,
+      });
+      encResult.metadata.filename = selectedFile.name;
+
       const result: HybridEncryptionResult = {
-        ciphertext: btoa(Array.from(ciphertext).map(b => String.fromCharCode(b)).join('')),
-        encrypted_key: btoa(Array.from(encryptedKey).map(b => String.fromCharCode(b)).join('')),
+        ciphertext: ZeroKnowledgeEncryption.arrayBufferToBase64(encResult.encryptedData),
+        encrypted_key: encResult.metadata.wrappedKey || '',
         symmetric_algo: symmetricAlgorithm,
         asymmetric_algo: asymmetricAlgorithm,
-        original_filename: selectedFile.name
+        original_filename: selectedFile.name,
+        metadata: encResult.metadata,
       };
-      
+
       setEncryptionResult(result);
       toast.success('Mã hóa hybrid thành công!');
     } catch (error) {
@@ -246,18 +220,7 @@ const HybridEncryptPage: React.FC = () => {
     toast.success('Đã tải xuống file mã hóa');
   };
 
-  // Mock decryption functions
-  const mockDecryptAES = async (data: Uint8Array, key: Uint8Array): Promise<Uint8Array> => {
-    // This is a mock - implement actual AES-256-GCM decryption
-    return data.slice(0, -16); // Remove the mock key part
-  };
-
-  const mockDecryptWithX25519 = async (encryptedData: Uint8Array, privateKey: Uint8Array): Promise<Uint8Array> => {
-    // This is a mock - implement actual X25519 key decryption
-    return encryptedData.slice(0, 32); // Return mock 32-byte key
-  };
-
-  // Hybrid decryption
+  // Hybrid decryption using real ZeroKnowledgeEncryption
   const decryptFile = async () => {
     if (!encryptedFile || !privateKeyInput.trim()) {
       toast.error('Vui lòng chọn file mã hóa và nhập private key');
@@ -266,44 +229,28 @@ const HybridEncryptPage: React.FC = () => {
 
     setIsDecrypting(true);
     try {
-      // Read and parse encrypted file
       const fileContent = await loadFileContent(encryptedFile);
       const encryptedData: HybridEncryptionResult = JSON.parse(fileContent);
-      
+
       const privateKey = parseKeyInput(privateKeyInput);
-      const ciphertext = new Uint8Array(Array.from(atob(encryptedData.ciphertext)).map(c => c.charCodeAt(0)));
-      const encryptedKey = new Uint8Array(Array.from(atob(encryptedData.encrypted_key)).map(c => c.charCodeAt(0)));
-      
-      // Decrypt symmetric key with private key (using mock for now)
-      let symmetricKey: Uint8Array;
-      if (encryptedData.asymmetric_algo === 'X25519') {
-        symmetricKey = await mockDecryptWithX25519(encryptedKey, privateKey);
-      } else {
-        // Mock Kyber1024
-        symmetricKey = await mockDecryptWithX25519(encryptedKey, privateKey);
+      const ciphertext = ZeroKnowledgeEncryption.base64ToArrayBuffer(encryptedData.ciphertext);
+
+      if (!encryptedData.metadata) {
+        throw new Error('File mã hóa thiếu metadata xác thực Zero-Knowledge');
       }
-      
-      // Decrypt data with symmetric key (using mock for now)
-      let decryptedData: Uint8Array;
-      switch (encryptedData.symmetric_algo) {
-        case 'AES-256-GCM':
-          decryptedData = await mockDecryptAES(ciphertext, symmetricKey);
-          break;
-        case 'XChaCha20-Poly1305':
-          decryptedData = await mockDecryptAES(ciphertext, symmetricKey);
-          break;
-        case 'Serpent-256-GCM':
-          decryptedData = await mockDecryptAES(ciphertext, symmetricKey);
-          break;
-        default:
-          throw new Error('Thuật toán đối xứng không được hỗ trợ');
-      }
-      
+
+      const decrypted = await ZeroKnowledgeEncryption.decrypt(
+        ciphertext,
+        encryptedData.metadata,
+        undefined,
+        privateKey
+      );
+
       setDecryptionResult({
-        data: decryptedData,
-        filename: encryptedData.original_filename
+        data: decrypted.decryptedData,
+        filename: encryptedData.original_filename,
       });
-      
+
       toast.success('Giải mã hybrid thành công!');
     } catch (error) {
       console.error('Decryption error:', error);

@@ -1,5 +1,4 @@
 import ApiClient from '../lib/api';
-import MockService from './mock.service';
 
 // ==================================================
 // USER SERVICE - Xử lý các API liên quan đến user với auto-fallback
@@ -157,8 +156,8 @@ export class UserService {
   static async updateUserSettings(settings: Partial<UserSettings>): Promise<boolean> {
     return this.tryApiCall(
       async () => {
-        const response = await ApiClient.put('/user/settings', settings);
-        return response.success || true;
+        const response = await ApiClient.put<{ success?: boolean }>('/user/settings', settings);
+        return Boolean(response.success ?? true);
       },
       async () => {
         // Mock delay
@@ -175,8 +174,8 @@ export class UserService {
   static async updateProfile(data: { username?: string; full_name?: string; email?: string }): Promise<boolean> {
     return this.tryApiCall(
       async () => {
-        const response = await ApiClient.put('/user/me', data);
-        return response.success;
+        const response = await ApiClient.put<{ success?: boolean }>('/user/me', data);
+        return Boolean(response.success);
       },
       async () => {
         // Mock delay
@@ -193,11 +192,11 @@ export class UserService {
   static async changePassword(currentPassword: string, newPassword: string): Promise<boolean> {
     return this.tryApiCall(
       async () => {
-        const response = await ApiClient.post('/auth/change-password', {
+        const response = await ApiClient.post<{ success?: boolean }>('/auth/change-password', {
           current_password: currentPassword,
           new_password: newPassword
         });
-        return response.success;
+        return Boolean(response.success);
       },
       async () => {
         // Mock delay
@@ -214,13 +213,13 @@ export class UserService {
   static async toggle2FA(enable: boolean): Promise<{ success: boolean; qr_code?: string }> {
     return this.tryApiCall(
       async () => {
-        const response = await ApiClient.post('/auth/2fa/toggle', { enable });
+        const response = await ApiClient.post<{ success?: boolean; qr_code?: string }>('/auth/2fa/toggle', { enable });
 
         // Persist 2FA state to localStorage for consistency
         localStorage.setItem('user_2fa_enabled', enable.toString());
 
         return {
-          success: response.success || true,
+          success: Boolean(response.success ?? true),
           qr_code: response.qr_code
         };
       },

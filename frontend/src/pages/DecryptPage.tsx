@@ -12,8 +12,7 @@ import {
   ShieldCheckIcon,
   FolderIcon,
   ArrowDownTrayIcon,
-  InformationCircleIcon,
-  CpuChipIcon
+  InformationCircleIcon
 } from '@heroicons/react/24/outline';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -27,7 +26,6 @@ import {
   type FileMetadata,
   type DecryptionResult
 } from '../crypto';
-import { FileService } from '../services/file.service';
 import SessionFileManager from '../utils/sessionFileManager';
 
 // ==================================================
@@ -85,7 +83,6 @@ const DecryptPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showPrivateKey, setShowPrivateKey] = useState(false);
   const [decryptionMethod, setDecryptionMethod] = useState<'password' | 'hybrid'>('password');
   const [fileValidation, setFileValidation] = useState<FileValidationResult | null>(null);
   const [showFileDetails, setShowFileDetails] = useState(false);
@@ -195,7 +192,7 @@ const DecryptPage: React.FC = () => {
               } else {
                 // Metadata validation failed - missing core fields
               }
-            } catch (e) {
+            } catch {
               // Not new format, continue to other methods
             }
           }
@@ -216,7 +213,7 @@ const DecryptPage: React.FC = () => {
             }
           }
         }
-      } catch (e) {
+      } catch {
         // Ignore parsing errors, try other methods
       }
       
@@ -228,28 +225,12 @@ const DecryptPage: React.FC = () => {
           
           if (potentialFileId && potentialFileId.length > 10 && /^[a-zA-Z0-9]+$/.test(potentialFileId)) {
             try {
-              // const backendMetadata = await BackendFileService.getFileMetadata(potentialFileId);
               // Backend metadata lookup disabled for now
-              // if (backendMetadata) {
-              //   metadata = {
-              //     fileId: backendMetadata.id,
-              //     filename: backendMetadata.filename,
-              //     originalSize: backendMetadata.original_size,
-              //     encryptedSize: file.size,
-              //     algorithm: backendMetadata.encryption_algorithm,
-              //     keyDerivation: 'Argon2id',
-              //     salt: '',
-              //     iv: '',
-              //     checksum: '',
-              //     timestamp: new Date(backendMetadata.uploaded_at).getTime(),
-              //     version: '1.0.0'
-              //   };
-              // }
-            } catch (e) {
+            } catch {
               // Backend metadata not available
             }
           }
-        } catch (e) {
+        } catch {
           // Backend metadata not available
         }
       }
@@ -391,7 +372,7 @@ const DecryptPage: React.FC = () => {
         setShowBatchSelection(true);
         setSelectedBatchFiles(new Set([currentFileName])); // Select current file by default
       }
-    } catch (error) {
+    } catch {
       // Error checking for multi-batch files
     }
   };
@@ -479,7 +460,6 @@ const DecryptPage: React.FC = () => {
 
         // If this is new format, extract only the encrypted data part
         if (metadataLength > 0 && metadataLength < 100000 && (4 + metadataLength) < arrayBuffer.byteLength) {
-          const originalSize = encryptedData.length;
           encryptedData = new Uint8Array(arrayBuffer, 4 + metadataLength);
           // Extracted encrypted data successfully
 
@@ -505,36 +485,53 @@ const DecryptPage: React.FC = () => {
       const fileType = fileValidation.fileType || 'single';
       let decryptionResult: DecryptionResult;
 
+      const resolvedPrivateKey =
+        decryptionMethod === 'hybrid'
+          ? (() => {
+              const cleaned = privateKey
+                .replace(/-----BEGIN[^-]+-----/g, '')
+                .replace(/-----END[^-]+-----/g, '')
+                .replace(/\s+/g, '');
+              try {
+                return ZeroKnowledgeEncryption.base64ToArrayBuffer(cleaned);
+              } catch {
+                return new TextEncoder().encode(privateKey.trim());
+              }
+            })()
+          : undefined;
+      const decryptFn = fileValidation.metadata.isChunked
+        ? ZeroKnowledgeEncryption.decryptLargeFile.bind(ZeroKnowledgeEncryption)
+        : ZeroKnowledgeEncryption.decrypt.bind(ZeroKnowledgeEncryption);
+
       try {
         switch (fileType) {
           case 'single':
             updateProgress('decrypting', 50, 'Đang giải mã file đơn...', 'Giải mã file gốc');
-            decryptionResult = await ZeroKnowledgeEncryption.decrypt(
+            decryptionResult = await decryptFn(
               encryptedData,
               fileValidation.metadata,
               decryptionMethod === 'password' ? password : undefined,
-              decryptionMethod === 'hybrid' ? new TextEncoder().encode(privateKey) : undefined
+              resolvedPrivateKey
             );
             break;
 
           case 'multi':
             updateProgress('decrypting', 50, 'Đang giải mã file từ multi-batch...', 'File được mã hóa riêng biệt');
-            // Multi-batch: giải mã file đơn lẻ, không phải ZIP
-            decryptionResult = await ZeroKnowledgeEncryption.decrypt(
+            decryptionResult = await decryptFn(
               encryptedData,
               fileValidation.metadata,
               decryptionMethod === 'password' ? password : undefined,
-              decryptionMethod === 'hybrid' ? new TextEncoder().encode(privateKey) : undefined
+              resolvedPrivateKey
             );
             break;
 
           case 'folder':
             updateProgress('decrypting', 50, 'Đang giải mã thư mục...', 'Giải mã và khôi phục cấu trúc');
-            decryptionResult = await ZeroKnowledgeEncryption.decrypt(
+            decryptionResult = await decryptFn(
               encryptedData,
               fileValidation.metadata,
               decryptionMethod === 'password' ? password : undefined,
-              decryptionMethod === 'hybrid' ? new TextEncoder().encode(privateKey) : undefined
+              resolvedPrivateKey
             );
             break;
 
@@ -696,7 +693,7 @@ const DecryptPage: React.FC = () => {
                 path: relativePath,
                 isFolder: fileType === 'folder' // Chỉ folder mới có isFolder = true
               });
-            } catch (fileError) {
+            } catch {
               // Cannot extract file, continuing with other files
               // Continue with other files instead of failing completely
             }
@@ -722,10 +719,19 @@ const DecryptPage: React.FC = () => {
   // Handle multi-batch decryption
   async function handleMultiBatchDecrypt() {
     try {
-      // Use SessionFileManager to get user-specific files
-      const sessionFiles = SessionFileManager.getFiles();
       const filesToDecrypt = multiBatchFiles.filter(file => selectedBatchFiles.has(file.filename));
       const decryptedFiles: DecryptedFileInfo[] = [];
+      const batchPrivateKey =
+        decryptionMethod === 'hybrid'
+          ? (() => {
+              const cleaned = privateKey.replace(/\s+/g, '');
+              try {
+                return ZeroKnowledgeEncryption.base64ToArrayBuffer(cleaned);
+              } catch {
+                return new TextEncoder().encode(privateKey.trim());
+              }
+            })()
+          : undefined;
 
       updateProgress('reading', 10, `Đang giải mã ${filesToDecrypt.length} file...`, 'Bắt đầu giải mã batch');
 
@@ -736,15 +742,12 @@ const DecryptPage: React.FC = () => {
         updateProgress('decrypting', progressPercent, `Đang giải mã file ${i + 1}/${filesToDecrypt.length}: ${fileInfo.filename}`, 'Giải mã từng file');
 
         try {
-          // Create a File object from the stored encrypted data
-          const encryptedBlob = new Blob([fileInfo.encryptedData], { type: 'application/octet-stream' });
-          const file = new File([encryptedBlob], fileInfo.filename);
-
           // Decrypt this individual file
           const result = await ZeroKnowledgeEncryption.decrypt(
             fileInfo.encryptedData,
             fileInfo.metadata,
-            decryptionMethod === 'password' ? password : privateKey
+            decryptionMethod === 'password' ? password : undefined,
+            batchPrivateKey
           );
 
           if (result && result.decryptedData) {
@@ -755,7 +758,7 @@ const DecryptPage: React.FC = () => {
               data: result.decryptedData
             });
           }
-        } catch (error) {
+        } catch {
           // Error decrypting individual file
           toast.error(`Lỗi giải mã file ${fileInfo.filename}`);
         }

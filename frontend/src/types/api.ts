@@ -2,7 +2,7 @@
 // API RESPONSE TYPES - Định nghĩa cấu trúc response từ API
 // ==================================================
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success?: boolean;
   message?: string;
   data?: T;
@@ -183,7 +183,7 @@ export interface DashboardStats {
   recent_files: FileEncryptionMetadata[];
 }
 
-export interface DashboardResponse extends ApiResponse<DashboardStats> {}
+export type DashboardResponse = ApiResponse<DashboardStats>;
 
 // ==================================================
 // ERROR TYPES - Xử lý lỗi
@@ -198,7 +198,7 @@ export interface ApiError {
 export interface ValidationError {
   field: string;
   message: string;
-  value?: any;
+  value?: unknown;
 }
 
 // ==================================================
@@ -233,7 +233,7 @@ export interface EncryptionFormData {
 
 export type LoadingState = 'idle' | 'loading' | 'success' | 'error';
 
-export interface AsyncState<T = any> {
+export interface AsyncState<T = unknown> {
   data: T | null;
   loading: boolean;
   error: string | null;

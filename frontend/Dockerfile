@@ -1,5 +1,5 @@
 # Multi-stage build: Node.js for building, Nginx for serving
-FROM node:18-alpine AS build
+FROM node:20-alpine AS build
 
 WORKDIR /app
 
@@ -11,6 +11,14 @@ RUN npm ci
 
 # Copy source code
 COPY . .
+
+# Build-time Vite environment variables
+ARG VITE_API_URL=http://localhost:8000
+ARG VITE_HCAPTCHA_SITE_KEY=
+ARG VITE_APP_NAME="Zero Knowledge Encryption"
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_HCAPTCHA_SITE_KEY=$VITE_HCAPTCHA_SITE_KEY \
+    VITE_APP_NAME=$VITE_APP_NAME
 
 # Build the Vite application (output goes to /app/dist)
 RUN npm run build

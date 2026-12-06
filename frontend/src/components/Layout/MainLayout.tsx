@@ -24,7 +24,7 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     initializeStorage();
     const preferences = statePersistence.getPreferences();
-    setSidebarCollapsed(preferences.sidebarCollapsed || isMobile);
+    setSidebarCollapsed(preferences.sidebarCollapsed || window.innerWidth < 768);
   }, []);
 
   // Handle window resize for responsive design

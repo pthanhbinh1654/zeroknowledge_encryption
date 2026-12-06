@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { UserIcon, EnvelopeIcon, CalendarIcon, CogIcon } from '@heroicons/react/24/outline';
 import { formatDate } from '../utils/stringFormatters';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,8 +27,17 @@ const ProfilePage: React.FC = () => {
     activeDays: 0
   });
 
+  // Helper function to format file size
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  };
+
   // Calculate real statistics from session storage
-  const calculateAccountStats = async () => {
+  const calculateAccountStats = useCallback(async () => {
     try {
       // Use SessionFileManager to get user-specific files
       const sessionFiles = SessionFileManager.getFiles();
@@ -66,16 +75,7 @@ const ProfilePage: React.FC = () => {
         activeDays: 1
       });
     }
-  };
-
-  // Helper function to format file size
-  const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-  };
+  }, [user?.created_at]);
 
   useEffect(() => {
     if (user) {
@@ -92,7 +92,7 @@ const ProfilePage: React.FC = () => {
 
     // Calculate real account statistics
     calculateAccountStats();
-  }, [user]);
+  }, [user, calculateAccountStats]);
 
   const handleEditProfile = () => {
     navigate('/settings');

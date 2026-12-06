@@ -24,12 +24,6 @@ interface EncryptionAnalyticsChartsProps {
 }
 
 const EncryptionAnalyticsCharts: React.FC<EncryptionAnalyticsChartsProps> = ({ data }) => {
-  // Transform data for MUI X Charts
-  const trendData = data.encryptionTrends.map(item => ({
-    x: item.date,
-    y: item.count
-  }));
-
   const algorithmData = data.algorithmUsage.map(item => ({
     id: item.algorithm,
     value: item.count,

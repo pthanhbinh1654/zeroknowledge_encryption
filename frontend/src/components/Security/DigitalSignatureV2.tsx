@@ -191,7 +191,7 @@ const DigitalSignatureV2: React.FC = () => {
         const content = await loadFileContent(file);
         setPrivateKeyInput(content);
         toast.success('Đã load private key từ file');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi đọc file private key');
       }
     }
@@ -204,7 +204,7 @@ const DigitalSignatureV2: React.FC = () => {
         const content = await loadFileContent(file);
         setPublicKeyInput(content);
         toast.success('Đã load public key từ file');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi đọc file public key');
       }
     }
@@ -217,7 +217,7 @@ const DigitalSignatureV2: React.FC = () => {
         const content = await loadFileContent(file);
         setSignatureInput(content);
         toast.success('Đã load signature từ file');
-      } catch (error) {
+      } catch {
         toast.error('Lỗi đọc file signature');
       }
     }

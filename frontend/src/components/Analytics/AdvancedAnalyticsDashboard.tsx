@@ -13,7 +13,6 @@ import {
   FunnelIcon
 } from '@heroicons/react/24/outline';
 import { 
-  Box, 
   Typography, 
   Paper,
   Stack,
@@ -137,8 +136,8 @@ const AdvancedAnalyticsDashboard: React.FC<AdvancedAnalyticsDashboardProps> = ({
   const fetchAnalyticsData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await ApiClient.get(`/analytics/advanced?time_range=${timeRange}`);
-      setAnalyticsData(response.data);
+      const response = await ApiClient.get<{ data?: AnalyticsData }>(`/analytics/advanced?time_range=${timeRange}`);
+      setAnalyticsData((response.data ?? (response as unknown as AnalyticsData)) || null);
     } catch (error) {
       console.error('Error fetching analytics data:', error);
     } finally {

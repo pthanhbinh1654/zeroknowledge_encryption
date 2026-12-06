@@ -1,216 +1,97 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { LanguageProvider } from './contexts/LanguageContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import PublicRoute from './components/PublicRoute';
-import MainLayout from './components/Layout/MainLayout';
+import StudioLayout from './components/Studio/StudioLayout';
+import LoadingSpinner from './components/UI/LoadingSpinner';
 
-// Pages
-import Dashboard from './pages/Dashboard';
-import EncryptPage from './pages/EncryptPage';
-import AdvancedEncryptPage from './pages/AdvancedEncryptPage';
-import HybridEncryptPage from './pages/HybridEncryptPage';
-import DecryptPage from './pages/DecryptPage';
-import DigitalSignatureV2 from './components/Security/DigitalSignatureV2';
-import FilesPage from './pages/FilesPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import EmailVerificationPage from './pages/EmailVerificationPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import VerifyOTPPage from './pages/VerifyOTPPage';
-import SettingsPage from './pages/SettingsPage';
-import ProfilePage from './pages/ProfilePage';
-import AnalyticsPage from './pages/AnalyticsPage';
+// Code-split routes for fast initial load
+const StudioEncryptPage = lazy(() => import('./pages/StudioEncryptPage'));
+const StudioDecryptPage = lazy(() => import('./pages/StudioDecryptPage'));
+const StudioKeysBenchmarkPage = lazy(() => import('./pages/StudioKeysBenchmarkPage'));
+const VaultPortalPage = lazy(() => import('./pages/VaultPortalPage'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
-// ==================================================
-// APP COMPONENT - Component chính của ứng dụng
-// ==================================================
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const EmailVerificationPage = lazy(() => import('./pages/EmailVerificationPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const VerifyOTPPage = lazy(() => import('./pages/VerifyOTPPage'));
 
-// Tạo QueryClient cho React Query
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000, // 5 minutes
-      gcTime: 10 * 60 * 1000, // 10 minutes (was cacheTime)
+      staleTime: 5 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
       retry: 1,
       refetchOnWindowFocus: false,
     },
   },
 });
 
-// Initialize app start time for dashboard uptime calculation
 if (!sessionStorage.getItem('appStartTime')) {
   sessionStorage.setItem('appStartTime', Date.now().toString());
 }
 
-/**
- * App Component - Root component của ứng dụng React
- *
- * Cấu trúc:
- * 1. QueryClientProvider - Quản lý state server với React Query
- * 2. ThemeProvider - Quản lý theme (light/dark mode)
- * 3. Router - Điều hướng với React Router
- * 4. AuthProvider - Context cho authentication
- * 5. Routes - Định nghĩa các routes của ứng dụng
- * 
- * Routes:
- * - Public routes: /login, /register (chỉ accessible khi chưa đăng nhập)
- * - Protected routes: /dashboard, /encrypt, /files, etc. (yêu cầu đăng nhập)
- */
+const PageLoader: React.FC = () => (
+  <div className="min-h-[40vh] flex items-center justify-center">
+    <LoadingSpinner size="large" />
+  </div>
+);
+
 const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <Router>
-          <AuthProvider>
-            <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
-              <Routes>
-                {/* ==================================================
-                    PUBLIC ROUTES - Routes công khai (login, register)
-                    ================================================== */}
-                
-                {/* Login Page */}
-                <Route 
-                  path="/login" 
-                  element={
-                    <PublicRoute>
-                      <LoginPage />
-                    </PublicRoute>
-                  } 
-                />
-                
-                {/* Register Page */}
-                <Route 
-                  path="/register" 
-                  element={
-                    <PublicRoute>
-                      <RegisterPage />
-                    </PublicRoute>
-                  } 
-                />
+        <LanguageProvider>
+          <Router basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
+            <AuthProvider>
+              <Toaster position="top-right" />
+              <Suspense fallback={<PageLoader />}>
+                <Routes>
+                  {/* Public Authentication Routes (optional Self-Hosted Vault) */}
+                  <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
+                  <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
+                  <Route path="/verify-email" element={<PublicRoute><EmailVerificationPage /></PublicRoute>} />
+                  <Route path="/verify-otp" element={<PublicRoute><VerifyOTPPage /></PublicRoute>} />
+                  <Route path="/forgot-password" element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
+                  <Route path="/reset-password" element={<PublicRoute><ResetPasswordPage /></PublicRoute>} />
 
-                {/* Email Verification Page */}
-                <Route 
-                  path="/verify-email" 
-                  element={
-                    <PublicRoute>
-                      <EmailVerificationPage />
-                    </PublicRoute>
-                  } 
-                />
+                  {/* Local-First Zero-Knowledge PQC Studio (No login required!) */}
+                  <Route path="/" element={<StudioLayout />}>
+                    <Route index element={<StudioEncryptPage />} />
+                    <Route path="encrypt" element={<StudioEncryptPage />} />
+                    <Route path="advanced" element={<Navigate to="/encrypt" replace />} />
+                    <Route path="decrypt" element={<StudioDecryptPage />} />
+                    <Route path="keys" element={<StudioKeysBenchmarkPage />} />
+                    <Route path="signatures" element={<StudioKeysBenchmarkPage />} />
+                    <Route path="hybrid" element={<StudioKeysBenchmarkPage />} />
+                    <Route path="benchmark" element={<StudioKeysBenchmarkPage />} />
+                    <Route path="vault" element={<VaultPortalPage />} />
+                    <Route path="files" element={<VaultPortalPage />} />
 
-                {/* OTP Verification Page */}
-                <Route 
-                  path="/verify-otp" 
-                  element={
-                    <PublicRoute>
-                      <VerifyOTPPage />
-                    </PublicRoute>
-                  } 
-                />
+                    {/* Protected Self-Hosted Account Views */}
+                    <Route path="dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                    <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+                    <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                    <Route path="security" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                  </Route>
 
-                {/* Forgot Password Page */}
-                <Route 
-                  path="/forgot-password" 
-                  element={
-                    <PublicRoute>
-                      <ForgotPasswordPage />
-                    </PublicRoute>
-                  } 
-                />
-
-                {/* Reset Password Page */}
-                <Route 
-                  path="/reset-password" 
-                  element={
-                    <PublicRoute>
-                      <ResetPasswordPage />
-                    </PublicRoute>
-                  } 
-                />
-
-                {/* ==================================================
-                    PROTECTED ROUTES - Routes yêu cầu authentication
-                    ================================================== */}
-                
-                {/* Main Application Routes */}
-                <Route 
-                  path="/" 
-                  element={
-                    <ProtectedRoute>
-                      <MainLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  {/* Dashboard - Trang chủ */}
-                  <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="dashboard" element={<Dashboard />} />
-                  
-                  {/* File Encryption - Mã hóa file */}
-                  <Route path="encrypt" element={<EncryptPage />} />
-
-                  {/* File Decryption - Giải mã file */}
-                  <Route path="decrypt" element={<DecryptPage />} />
-
-                  {/* Digital Signatures - Chữ ký số */}
-                  <Route path="signatures" element={<div className="p-6"><DigitalSignatureV2 /></div>} />
-
-                  {/* Hybrid Encryption - Mã hóa lai */}
-                  <Route path="hybrid" element={<HybridEncryptPage />} />
-
-                  {/* Advanced Encryption - Mã hóa nâng cao */}
-                  <Route path="advanced" element={<AdvancedEncryptPage />} />
-
-                  {/* File Management - Quản lý file */}
-                  <Route path="files" element={<FilesPage />} />
-                  
-                  {/* Analytics - Thống kê */}
-                  {/* Ẩn/giảm tải Analytics để tránh lỗi dependency thiếu */}
-                  {/* <Route path="analytics" element={<AnalyticsPage />} /> */}
-
-                  {/* Settings - Cài đặt */}
-                  <Route path="security" element={<SettingsPage />} />
-
-                  {/* Profile - Thông tin cá nhân */}
-                  <Route path="profile" element={<ProfilePage />} />
-
-                  {/* Settings - Cài đặt ứng dụng */}
-                  <Route path="settings" element={<SettingsPage />} />
-                </Route>
-
-                {/* ==================================================
-                    FALLBACK ROUTES - Routes xử lý trường hợp không tìm thấy
-                    ================================================== */}
-                
-                {/* 404 Not Found */}
-                <Route 
-                  path="*" 
-                  element={
-                    <div className="min-h-screen flex items-center justify-center bg-secondary-50 dark:bg-secondary-900">
-                      <div className="text-center">
-                        <h1 className="text-4xl font-bold text-secondary-900 dark:text-white mb-4">
-                          404
-                        </h1>
-                        <p className="text-secondary-600 dark:text-secondary-400 mb-6">
-                          Trang bạn tìm kiếm không tồn tại
-                        </p>
-                        <a
-                          href="/dashboard"
-                          className="inline-flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors duration-200"
-                        >
-                          Về trang chủ
-                        </a>
-                      </div>
-                    </div>
-                  }
-                />
-              </Routes>
-            </div>
-          </AuthProvider>
-        </Router>
+                  {/* 404 Fallback */}
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </AuthProvider>
+          </Router>
+        </LanguageProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

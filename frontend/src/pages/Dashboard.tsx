@@ -41,12 +41,11 @@ const Dashboard: React.FC = () => {
   // ==================================================
 
   const [dashboardData, setDashboardData] = useState<any>(null);
-  const [recentFiles, setRecentFiles] = useState<any[]>([]);
+  const [, setRecentFiles] = useState<any[]>([]);
   const [systemHealth, setSystemHealth] = useState<any>(null);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
   const [fileStats] = useState<any>(null);
   const [securityStats] = useState<any>(null);
-  const [usageStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +53,7 @@ const Dashboard: React.FC = () => {
   // DATA FETCHING - Lấy dữ liệu từ API
   // ==================================================
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = React.useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
@@ -129,13 +128,13 @@ const Dashboard: React.FC = () => {
         // User profile refreshed
       }
 
-    } catch (error: any) {
+    } catch {
       // Failed to fetch dashboard data
       setError('Không thể tải dữ liệu dashboard');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -143,7 +142,7 @@ const Dashboard: React.FC = () => {
     // Auto refresh mỗi 5 phút
     const interval = setInterval(fetchDashboardData, 5 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, [fetchDashboardData]);
 
   // ==================================================
   // UTILITY FUNCTIONS - Các hàm tiện ích

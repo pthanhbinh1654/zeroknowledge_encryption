@@ -96,11 +96,10 @@ const EncryptPage: React.FC = () => {
   // Advanced features state
   const [encryptionMode, setEncryptionMode] = useState<'single' | 'multi' | 'folder'>('single');
   const [isLargeFile, setIsLargeFile] = useState(false);
-  const [chunkSize, setChunkSize] = useState(5); // 5MB default
   const [enableSignature, setEnableSignature] = useState(false);
-  const [signatureAlgorithm, setSignatureAlgorithm] = useState<'Ed25519' | 'Dilithium3' | 'Dilithium5'>('Ed25519');
+  const [signatureAlgorithm] = useState<'Ed25519' | 'Dilithium3' | 'Dilithium5'>('Ed25519');
   const [useKeyWrap, setUseKeyWrap] = useState(false);
-  const [keyWrapAlgorithm, setKeyWrapAlgorithm] = useState<'X25519' | 'Kyber1024'>('X25519');
+  const [keyWrapAlgorithm] = useState<'X25519' | 'Kyber1024'>('X25519');
   const [signatureKeyPair, setSignatureKeyPair] = useState<any>(null);
   const [publicKey, setPublicKey] = useState<string>('');
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
@@ -241,18 +240,7 @@ const EncryptPage: React.FC = () => {
     fetchAlgorithms();
   }, []);
 
-  // Generate signature key pair when needed
-  useEffect(() => {
-    if (enableSignature && !signatureKeyPair) {
-      generateSignatureKeyPair();
-    }
-  }, [enableSignature]);
-
-  // ==================================================
-  // UTILITY FUNCTIONS - Các hàm tiện ích
-  // ==================================================
-
-  const generateSignatureKeyPair = async () => {
+  const generateSignatureKeyPair = React.useCallback(async () => {
     try {
       const keyPair = await DigitalSignatures.generateSignatureKeyPair(signatureAlgorithm);
       setSignatureKeyPair(keyPair);
@@ -262,7 +250,14 @@ const EncryptPage: React.FC = () => {
       console.error('Error generating signature key pair:', error);
       toast.error('Không thể tạo key pair cho chữ ký số');
     }
-  };
+  }, [signatureAlgorithm]);
+
+  // Generate signature key pair when needed
+  useEffect(() => {
+    if (enableSignature && !signatureKeyPair) {
+      generateSignatureKeyPair();
+    }
+  }, [enableSignature, signatureKeyPair, generateSignatureKeyPair]);
 
   // File picker functions
   const handleFilePickerClick = () => {
@@ -307,7 +302,7 @@ const EncryptPage: React.FC = () => {
       }
 
       // Check for encryptedData or encryptedBlob
-      let encryptedData = encryptedResult.encryptedData;
+      const encryptedData = encryptedResult.encryptedData;
 
       // Fallback: if encryptedBlob exists, convert to Uint8Array
       if (!encryptedData && encryptedResult.encryptedBlob) {
@@ -640,10 +635,7 @@ const EncryptPage: React.FC = () => {
         formData.append('encryption_data', JSON.stringify(encMeta));
 
         // Upload via ApiClient (baseURL already includes /api)
-        const result = await ApiClient.uploadFile<any>('/encrypted/upload', formData, (p) => {
-          // Map 0-100 to remaining 50% if needed (optional)
-          // setUploadProgress(prev => ({ ...prev, [uploadFilename]: p }));
-        });
+        const result = await ApiClient.uploadFile<any>('/encrypted/upload', formData);
 
         // Update status for all files
         selectedFiles.forEach(file => {

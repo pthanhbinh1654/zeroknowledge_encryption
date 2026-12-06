@@ -4,9 +4,7 @@ import {
   DocumentIcon, 
   ChevronRightIcon, 
   ChevronDownIcon,
-  ArrowDownTrayIcon,
-  EyeIcon,
-  InformationCircleIcon
+  ArrowDownTrayIcon
 } from '@heroicons/react/24/outline';
 import { 
   Box, 
@@ -18,14 +16,12 @@ import {
   Collapse,
   IconButton,
   List,
-  ListItem,
   ListItemIcon,
   ListItemText,
   ListItemButton,
-  Tooltip,
   Alert
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { toast } from 'react-hot-toast';
@@ -79,7 +75,6 @@ const FolderStructureRecovery: React.FC<FolderStructureRecoveryProps> = ({
 }) => {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
-  const [viewMode, setViewMode] = useState<'tree' | 'list'>('tree');
 
   // ==================================================
   // FOLDER STRUCTURE BUILDING

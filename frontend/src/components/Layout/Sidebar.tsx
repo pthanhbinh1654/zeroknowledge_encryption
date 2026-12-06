@@ -6,7 +6,6 @@ import {
   DocumentIcon,
   DocumentArrowDownIcon,
   LockClosedIcon,
-  ChartBarIcon,
   Cog6ToothIcon,
   UserIcon,
   ArrowRightOnRectangleIcon,
@@ -45,7 +44,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed,
   onToggleCollapse,
   isMobile = false,
-  onMobileClose
 }) => {
   const location = useLocation();
   const { user, logout } = useAuth();

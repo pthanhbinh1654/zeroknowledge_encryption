@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -65,7 +65,6 @@ const RegisterForm: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string>('');
-  const captchaRef = useRef<any>(null);
 
   // React Hook Form setup
   const {
@@ -96,9 +95,7 @@ const RegisterForm: React.FC = () => {
   const watchedConfirmPassword = watch('confirm_password');
   
   React.useEffect(() => {
-    if (error) {
-      setError(null);
-    }
+    setError(null);
   }, [watchedEmail, watchedUsername, watchedPasswordField, watchedConfirmPassword]);
 
   // Update captcha token in form when it changes
@@ -157,7 +154,12 @@ const RegisterForm: React.FC = () => {
 
       // Đăng ký
 
-      const response = await ApiClient.post('/auth/register', {
+      const response = await ApiClient.post<{
+        data?: { require_otp?: boolean; success?: boolean };
+        require_otp?: boolean;
+        requires_otp?: boolean;
+        success?: boolean;
+      }>('/auth/register', {
         username: data.username,
         email: data.email,
         password: data.password,

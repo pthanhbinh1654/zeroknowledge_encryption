@@ -3,18 +3,12 @@ import {
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   DocumentIcon,
-  FolderIcon,
-  InformationCircleIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  ClipboardDocumentIcon
+  InformationCircleIcon
 } from '@heroicons/react/24/outline';
 import { 
-  Box, 
   Typography, 
   Button, 
   Paper,
-  Stack,
   Alert,
   Card,
   CardContent,
@@ -22,21 +16,18 @@ import {
   ListItem,
   ListItemIcon,
   ListItemText,
-  Chip,
   LinearProgress,
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
-  TextField
+  DialogActions
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
 
 // Import services
-import { FileService } from '../../services/file.service';
 import SessionFileManager from '../../utils/sessionFileManager';
 
 // Removed BackendFileService - using FileService instead
@@ -99,7 +90,6 @@ const OfflineExportManager: React.FC<OfflineExportManagerProps> = ({
     message: 'Sẵn sàng xuất file'
   });
   const [showImportDialog, setShowImportDialog] = useState(false);
-  const [importPassword, setImportPassword] = useState('');
   const [selectedImportFile, setSelectedImportFile] = useState<File | null>(null);
 
   // ==================================================

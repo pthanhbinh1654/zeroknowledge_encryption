@@ -60,9 +60,7 @@ const LoginForm: React.FC = () => {
   const watchedPassword = watch('password');
   
   React.useEffect(() => {
-    if (error) {
-      setError(null);
-    }
+    setError(null);
   }, [watchedEmail, watchedPassword]);
 
   // ==================================================
@@ -76,7 +74,13 @@ const LoginForm: React.FC = () => {
 
       // Đăng nhập
 
-      const response = await ApiClient.post('/auth/login', {
+      const response = await ApiClient.post<{
+        require_verification?: boolean;
+        email?: string;
+        require_otp?: boolean;
+        development_otp?: string;
+        access_token?: string;
+      }>('/auth/login', {
         email: data.email,
         password: data.password,
         require_otp: false

@@ -94,7 +94,10 @@ const EmailVerificationPage: React.FC = () => {
 
       // Xác thực OTP
 
-      const response = await ApiClient.post('/auth/verify-email', {
+      const response = await ApiClient.post<{
+        access_token?: string;
+        refresh_token?: string;
+      }>('/auth/verify-email', {
         email: email,
         otp_code: otpString,
         purpose: 'registration'

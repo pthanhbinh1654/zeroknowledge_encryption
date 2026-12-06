@@ -85,6 +85,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setAuthState(prev => ({ ...prev, error, isLoading: false }));
   }, []);
 
+  const clearAuthenticatedUser = useCallback(() => {
+    setAuthState({
+      user: null,
+      isAuthenticated: false,
+      isLoading: false,
+      error: null,
+      requiresOTP: false,
+      requiresEmailVerification: false,
+      pendingEmail: undefined,
+    });
+    AuthService.clearCurrentUser();
+  }, []);
+
   const setAuthenticatedUser = useCallback(async (accessToken?: string) => {
     if (accessToken) {
       try {
@@ -107,20 +120,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         clearAuthenticatedUser();
       }
     }
-  }, []);
-
-  const clearAuthenticatedUser = useCallback(() => {
-    setAuthState({
-      user: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
-      requiresOTP: false,
-      requiresEmailVerification: false,
-      pendingEmail: undefined,
-    });
-    AuthService.clearCurrentUser();
-  }, []);
+  }, [clearAuthenticatedUser]);
 
   // ==================================================
   // AUTHENTICATION METHODS - Các phương thức xác thực

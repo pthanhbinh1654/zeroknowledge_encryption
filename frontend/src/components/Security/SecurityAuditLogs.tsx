@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   ShieldCheckIcon,
-  ExclamationTriangleIcon,
   InformationCircleIcon,
   UserIcon,
   ComputerDesktopIcon,
@@ -12,17 +11,9 @@ import {
   EyeIcon
 } from '@heroicons/react/24/outline';
 import { 
-  Box, 
   Typography, 
   Paper,
   Stack,
-  Alert,
-  Card,
-  CardContent,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
   Chip,
   TextField,
   FormControl,
@@ -42,7 +33,6 @@ import {
   TableHead,
   TableRow
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { format } from 'date-fns';
 import { vi } from 'date-fns/locale';
@@ -112,15 +102,19 @@ const SecurityAuditLogs: React.FC<SecurityAuditLogsProps> = ({ className }) => {
       const params = new URLSearchParams({
         page: page.toString(),
         per_page: pageSize.toString(),
-        ...Object.fromEntries(
-          Object.entries(filters).filter(([_, value]) => value !== '')
-        )
-      });
+          ...Object.fromEntries(
+            Object.entries(filters).filter((entry) => entry[1] !== '')
+          )
+        });
 
-      const response = await ApiClient.get(`/security/audit-logs?${params}`);
-      
-      setEvents(response.data.events || []);
-      setTotalEvents(response.data.total || 0);
+      const response = await ApiClient.get<{
+        data?: { events?: SecurityEvent[]; total?: number };
+        events?: SecurityEvent[];
+        total?: number;
+      }>(`/security/audit-logs?${params}`);
+      const payload = response?.data ?? response ?? {};
+      setEvents(payload.events || []);
+      setTotalEvents(payload.total || 0);
       setCurrentPage(page);
     } catch (error) {
       console.error('Error fetching security events:', error);
@@ -151,11 +145,11 @@ const SecurityAuditLogs: React.FC<SecurityAuditLogsProps> = ({ className }) => {
       const params = new URLSearchParams({
         export: 'true',
         ...Object.fromEntries(
-          Object.entries(filters).filter(([_, value]) => value !== '')
+          Object.entries(filters).filter((entry) => entry[1] !== '')
         )
       });
 
-      const response = await ApiClient.get(`/security/audit-logs/export?${params}`, {
+      const response = await ApiClient.get<{ data: BlobPart }>(`/security/audit-logs/export?${params}`, {
         responseType: 'blob'
       });
 

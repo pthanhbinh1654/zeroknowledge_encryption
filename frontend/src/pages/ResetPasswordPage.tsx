@@ -26,6 +26,7 @@ const ResetPasswordPage: React.FC = () => {
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
   const [isOtpVerified, setIsOtpVerified] = useState(false);
+  const [resetToken, setResetToken] = useState<string>('');
   const [isSuccess, setIsSuccess] = useState(false);
 
   // Lấy email từ navigation state
@@ -96,13 +97,19 @@ const ResetPasswordPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
 
-      const response = await ApiClient.post('/auth/verify-password-reset-otp', {
+      const response = await ApiClient.post<{
+        success?: boolean;
+        reset_token?: string;
+      }>('/auth/verify-password-reset-otp', {
         email: email,
         otp_code: otpString,
         purpose: 'password_reset'
       });
 
       if (response.success) {
+        if (response.reset_token) {
+          setResetToken(response.reset_token);
+        }
         setIsOtpVerified(true);
         toast.success('OTP xác thực thành công! Vui lòng nhập mật khẩu mới.');
       }
@@ -136,7 +143,9 @@ const ResetPasswordPage: React.FC = () => {
 
       const response = await ApiClient.post('/auth/reset-password', {
         email: email,
-        new_password: newPassword
+        new_password: newPassword,
+        reset_token: resetToken || undefined,
+        otp_code: otp.join('') || undefined
       });
 
       if (response.success) {

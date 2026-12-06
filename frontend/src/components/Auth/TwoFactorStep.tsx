@@ -73,7 +73,7 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
 
     try {
       await onVerify(codeToVerify);
-    } catch (error) {
+    } catch {
       // Reset OTP input on error
       setOtpCode('');
       inputRefs.current[0]?.focus();
@@ -90,7 +90,7 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
       setOtpCode('');
       inputRefs.current[0]?.focus();
       toast.success('Mã OTP mới đã được gửi');
-    } catch (error) {
+    } catch {
       toast.error('Không thể gửi lại mã OTP');
     }
   };

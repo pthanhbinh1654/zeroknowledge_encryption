@@ -1,5 +1,4 @@
 import ApiClient from '../lib/api';
-import MockService from './mock.service';
 import SessionFileManager from '../utils/sessionFileManager';
 import type {
   DashboardStats
@@ -180,7 +179,7 @@ export class DashboardService {
       // Try to get real data from backend first
       const response = await ApiClient.get<any>('/dashboard/files/recent', { limit });
       return response.data || [];
-    } catch (error: any) {
+    } catch {
       // Use real session data instead of mock data
       console.info('🔄 Backend not available, using real session data for recent files');
       return this.getRecentFilesFromSessionStorage(limit);
@@ -225,7 +224,12 @@ export class DashboardService {
   static async getAvailableAlgorithms(): Promise<any> {
     return this.tryApiCall(
       () => ApiClient.get<any>('/crypto/algorithms'),
-      () => MockService.getAvailableAlgorithms(),
+      async () => ({
+        symmetric: ['AES-256-GCM', 'XChaCha20-Poly1305', 'Camellia-CTR-HMAC'],
+        kdf: ['Argon2id', 'PBKDF2', 'Scrypt'],
+        kem: ['Kyber1024', 'X25519'],
+        signatures: ['Dilithium3', 'Dilithium5', 'Ed25519'],
+      }),
       'GET /crypto/algorithms'
     );
   }
@@ -336,7 +340,7 @@ export class DashboardService {
       // Try to get real data from backend first
       const response = await ApiClient.get<any>('/dashboard/activity/recent', { limit });
       return response.data || [];
-    } catch (error: any) {
+    } catch {
       // Generate real activity from session data
       console.info('🔄 Backend not available, generating real activity from session data');
       return this.getActivityFromSessionStorage(limit);
@@ -396,16 +400,13 @@ export class DashboardService {
     return this.tryApiCall(
       () => ApiClient.get<Record<string, number>>('/dashboard/algorithm-usage', { days }),
       async () => {
-        const stats = await MockService.getDashboardStats();
+        const stats = await this.getStatsFromSessionStorage();
         return stats.encryption_algorithms_used;
       },
       'GET /dashboard/algorithm-usage'
     );
   }
 
-  /**
-   * Lấy thống kê storage usage - Auto fallback to mock
-   */
   static async getStorageStats(): Promise<{
     total_files: number;
     total_size: number;
@@ -415,12 +416,17 @@ export class DashboardService {
     return this.tryApiCall(
       () => ApiClient.get('/dashboard/storage'),
       async () => {
-        const stats = await MockService.getDashboardStats();
+        const stats = await this.getStatsFromSessionStorage();
+        const quotaBytes = 1024 * 1024 * 1024; // 1 GiB reference
         return {
           total_files: stats.total_files,
           total_size: stats.total_size,
-          average_file_size: stats.total_files > 0 ? Math.round(stats.total_size / stats.total_files) : 0,
-          storage_used_percentage: 15 // Mock 15%
+          average_file_size:
+            stats.total_files > 0 ? Math.round(stats.total_size / stats.total_files) : 0,
+          storage_used_percentage: Math.min(
+            100,
+            Math.round((stats.total_size / quotaBytes) * 100)
+          ),
         };
       },
       'GET /dashboard/storage'

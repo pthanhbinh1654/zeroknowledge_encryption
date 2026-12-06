@@ -5,6 +5,7 @@
  * Tất cả mã hóa/giải mã xảy ra ở client-side.
  */
 
+import { ed25519 } from '@noble/curves/ed25519';
 import { apiClient } from '../lib/api';
 import { ZeroKnowledgeEncryption, ZeroKnowledgeUtils, type EncryptionOptions } from '../crypto';
 
@@ -76,10 +77,11 @@ export class FileService {
         wrapped_key: result.metadata?.wrappedKey,
         salt: result.metadata?.salt,
         iv: result.metadata?.iv,
+        auth_tag: result.metadata?.authTag,
         checksum: result.metadata?.checksum,
         signature_algorithm: options.signature_algorithm,
         signature: result.metadata?.signature,
-        public_key_signature: result.metadata?.signature,
+        public_key_signature: result.metadata?.publicKeyId,
         description: options.description,
         tags: options.tags || []
       };
@@ -191,24 +193,35 @@ export class FileService {
 
       // Parse metadata
       const metadata = JSON.parse(response.headers['x-file-metadata']);
-      
-      // Decrypt on client-side (Zero-Knowledge)
-      const decryptionOptions = {
+      const encryptedBytes = new Uint8Array(response.data as ArrayBuffer);
+
+      // Reconstruct FileMetadata for client-side Zero-Knowledge decryption
+      const fileMetadata = {
+        fileId: fileId,
+        filename: metadata.filename || 'decrypted_file',
+        originalSize: metadata.original_size || 0,
+        encryptedSize: encryptedBytes.length,
         algorithm: metadata.encryption_algorithm,
-        password: options.password,
-        keyDerivation: metadata.key_derivation_function,
-        salt: metadata.salt,
-        iv: metadata.nonce,
-        checksum: metadata.file_hash,
-        useKeyWrap: metadata.use_key_wrap,
-        privateKey: options.privateKey,
+        keyDerivation: metadata.key_derivation_function || 'Argon2id',
+        salt: metadata.salt || '',
+        iv: metadata.nonce || metadata.iv || '',
+        authTag: metadata.tag || metadata.auth_tag || metadata.signature || '',
+        signature: metadata.signature || '',
+        signatureAlgorithm: metadata.signature_algorithm,
+        publicKeyId: metadata.public_key_signature,
+        checksum: metadata.file_hash || metadata.checksum || '',
+        timestamp: Date.now(),
+        useKeyWrap: Boolean(metadata.use_key_wrap),
         keyWrapAlgorithm: metadata.key_wrap_algorithm,
         wrappedKey: metadata.wrapped_key,
-      } as any;
+        version: '1.0.0',
+      };
 
       const result = await ZeroKnowledgeEncryption.decrypt(
-        new Uint8Array(response.data as ArrayBuffer),
-        decryptionOptions as any
+        encryptedBytes,
+        fileMetadata,
+        options.password,
+        options.privateKey
       );
 
       return {
@@ -314,9 +327,9 @@ export class FileService {
     try {
       const keyPair = await ZeroKnowledgeEncryption.generateKeyPair(algorithm);
       
-      // Convert to base64 for storage
-      const publicKeyBase64 = btoa(String.fromCharCode(...keyPair.publicKey));
-      const privateKeyBase64 = btoa(String.fromCharCode(...keyPair.privateKey));
+      // Convert to base64 safely
+      const publicKeyBase64 = ZeroKnowledgeEncryption.arrayBufferToBase64(keyPair.publicKey);
+      const privateKeyBase64 = ZeroKnowledgeEncryption.arrayBufferToBase64(keyPair.privateKey);
 
       return {
         publicKey: publicKeyBase64,
@@ -350,8 +363,6 @@ export class FileService {
       // For Ed25519, derive public key from private key
       let publicKey: Uint8Array;
       if (algorithm === 'Ed25519') {
-        // Import ed25519 from noble-curves
-        const { ed25519 } = await import('@noble/curves/ed25519');
         publicKey = ed25519.getPublicKey(privateKey);
       } else {
         // For post-quantum algorithms, we'd need to store the public key separately
@@ -359,9 +370,9 @@ export class FileService {
         publicKey = new Uint8Array(32);
       }
 
-      // Convert to base64 - use Array.from to avoid spread operator issues with large arrays
-      const signatureBase64 = btoa(String.fromCharCode.apply(null, Array.from(signature)));
-      const publicKeyBase64 = btoa(String.fromCharCode.apply(null, Array.from(publicKey)));
+      // Convert to base64 safely
+      const signatureBase64 = ZeroKnowledgeEncryption.arrayBufferToBase64(signature);
+      const publicKeyBase64 = ZeroKnowledgeEncryption.arrayBufferToBase64(publicKey);
 
       return {
         signature: signatureBase64,

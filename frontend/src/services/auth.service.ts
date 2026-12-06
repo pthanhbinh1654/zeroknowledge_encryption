@@ -188,7 +188,7 @@ export class AuthService {
    * @returns Promise với thông tin user
    */
   static async getProfile(): Promise<User> {
-    const response = await ApiClient.get('/auth/me');
+    const response = await ApiClient.get<User & { success?: boolean; user?: User }>('/auth/me');
     // Handle both formats: direct user object or {success: true, user: {...}}
     if (response.success && response.user) {
       return response.user;

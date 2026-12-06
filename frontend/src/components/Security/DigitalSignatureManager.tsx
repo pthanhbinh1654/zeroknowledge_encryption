@@ -196,7 +196,7 @@ const DigitalSignatureManager: React.FC<Props> = ({
         event.target.value = '';
       }
     }
-  }, []);
+  }, [algorithm]);
 
   const handlePublicKeyFileSelect = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -341,7 +341,7 @@ const DigitalSignatureManager: React.FC<Props> = ({
       // Reset file input
       event.target.value = '';
     }
-  }, []);
+  }, [algorithm]);
 
   // Sign file
   const handleSignFile = useCallback(async () => {
@@ -364,7 +364,7 @@ const DigitalSignatureManager: React.FC<Props> = ({
         privateKeyArray = privateKeyBytes instanceof Uint8Array
           ? privateKeyBytes
           : new Uint8Array(privateKeyBytes);
-      } catch (base64Error) {
+      } catch {
         // If base64 decode fails, try to use as hex or raw bytes
         try {
           if (privateKey.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(privateKey)) {
@@ -374,7 +374,7 @@ const DigitalSignatureManager: React.FC<Props> = ({
             // Try as UTF-8 encoded string
             privateKeyArray = new TextEncoder().encode(privateKey);
           }
-        } catch (conversionError) {
+        } catch {
           throw new Error('Không thể chuyển đổi private key. Vui lòng kiểm tra định dạng.');
         }
       }
@@ -544,34 +544,40 @@ const DigitalSignatureManager: React.FC<Props> = ({
     });
   }, []);
 
-  const downloadKey = useCallback((keyData: string, keyType: 'public' | 'private') => {
-    // Xuất định dạng file theo chuẩn quốc tế
+  const downloadKey = useCallback(async (keyData: string, keyType: 'public' | 'private') => {
     let filename = `${algorithm.toLowerCase()}_${keyType}_key`;
     let blob: Blob;
     let mimeType: string;
 
     if (keyType === 'public') {
-      // Public key → .cer format (X.509 DER encoded in Base64)
       const certHeader = '-----BEGIN CERTIFICATE-----';
       const certFooter = '-----END CERTIFICATE-----';
-
-      // Create a simple X.509-like structure
       const x509Like = `${certHeader}\n${keyData}\n${certFooter}\n`;
 
       blob = new Blob([x509Like], { type: 'application/x-x509-ca-cert' });
       filename += '.cer';
       mimeType = 'application/x-x509-ca-cert';
     } else {
-      // Private key → .p12/.pfx format (PKCS#12 with password protection)
       const password = prompt('Nhập mật khẩu để bảo vệ private key (để trống nếu không cần):') || '';
 
       if (password) {
-        // Simple password-protected format (not real PKCS#12 but compatible structure)
+        // Real authenticated encryption (PBKDF2-SHA256 + AES-256-GCM + CSPRNG salt/IV)
+        const rawKeyBytes = new TextEncoder().encode(keyData);
+        const encResult = await ZeroKnowledgeEncryption.encrypt(rawKeyBytes, {
+          algorithm: 'AES-256-GCM',
+          password,
+          keyDerivation: 'PBKDF2',
+        });
+
         const protectedKey = btoa(JSON.stringify({
-          algorithm: algorithm,
-          encryptedKey: btoa(keyData + password), // Simple encryption
-          salt: btoa(Math.random().toString()),
-          iterations: 10000
+          algorithm,
+          kdf: 'PBKDF2-SHA256',
+          cipher: 'AES-256-GCM',
+          encryptedKey: ZeroKnowledgeEncryption.arrayBufferToBase64(encResult.encryptedData),
+          salt: encResult.metadata.salt,
+          iv: encResult.metadata.iv,
+          authTag: encResult.metadata.authTag,
+          checksum: encResult.metadata.checksum,
         }));
 
         const pkcs12Like = `-----BEGIN ENCRYPTED PRIVATE KEY-----\n${protectedKey}\n-----END ENCRYPTED PRIVATE KEY-----\n`;
@@ -579,7 +585,6 @@ const DigitalSignatureManager: React.FC<Props> = ({
         filename += '.p12';
         mimeType = 'application/x-pkcs12';
       } else {
-        // Unprotected PEM format
         const pemHeader = '-----BEGIN PRIVATE KEY-----';
         const pemFooter = '-----END PRIVATE KEY-----';
         const pem = `${pemHeader}\n${keyData}\n${pemFooter}\n`;
