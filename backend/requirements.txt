@@ -14,7 +14,7 @@ cryptography==45.0.5
 
 # Encryption Libraries
 pycryptodome==3.23.0
-liboqs-python==0.14.0
+liboqs-python==0.16.0.2
 jsonschema==4.21.1
 
 # Email
@@ -27,7 +27,7 @@ minio==7.2.0
 # Validation
 pydantic[email]==2.11.7
 pydantic-settings==2.6.1
-email-validator==2.1.0
+email-validator==2.2.0
 
 # OTP
 pyotp==2.9.0

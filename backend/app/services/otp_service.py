@@ -8,7 +8,7 @@ Hỗ trợ TOTP, HOTP, và email OTP.
 import secrets
 import hashlib
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 import logging
 from dataclasses import dataclass
@@ -17,6 +17,10 @@ from app.database import get_database
 from app.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 @dataclass
 class OTPRecord:
@@ -32,7 +36,7 @@ class OTPRecord:
     
     def __post_init__(self):
         if self.created_at is None:
-            self.created_at = datetime.utcnow()
+            self.created_at = _utc_now()
 
 class OTPService:
     """Service quản lý OTP"""
@@ -45,7 +49,7 @@ class OTPService:
         # Cấu hình OTP
         self.otp_length = 6
         self.otp_expiry_minutes = 10
-        self.max_attempts = 3
+        self.max_attempts = 5
         
     def generate_otp(self) -> str:
         """Tạo mã OTP ngẫu nhiên"""
@@ -64,7 +68,7 @@ class OTPService:
         try:
             # Tạo OTP code
             otp_code = self.generate_otp()
-            expires_at = datetime.utcnow() + timedelta(minutes=self.otp_expiry_minutes)
+            expires_at = _utc_now() + timedelta(minutes=self.otp_expiry_minutes)
             
             # Tạo OTP record
             otp_record = OTPRecord(
@@ -133,7 +137,7 @@ class OTPService:
                 "user_id": user_id,
                 "purpose": purpose,
                 "is_used": False,
-                "expires_at": {"$gt": datetime.utcnow()}
+                "expires_at": {"$gt": _utc_now()}
             })
             
             if not otp_doc:
@@ -149,8 +153,8 @@ class OTPService:
                     "message": "Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới."
                 }
             
-            # Kiểm tra OTP code trước
-            if otp_doc["otp_code"] != otp_code:
+            # Kiểm tra OTP code bằng constant-time comparison chống timing attack
+            if not secrets.compare_digest(str(otp_doc["otp_code"]), str(otp_code)):
                 # Tăng số lần thử chỉ khi OTP sai
                 self.otp_collection.update_one(
                     {"_id": otp_doc["_id"]},
@@ -220,7 +224,7 @@ class OTPService:
         try:
             result = self.otp_collection.delete_many({
                 "$or": [
-                    {"expires_at": {"$lt": datetime.utcnow()}},
+                    {"expires_at": {"$lt": _utc_now()}},
                     {"is_used": True}
                 ]
             })
@@ -241,7 +245,7 @@ class OTPService:
                 "user_id": user_id,
                 "purpose": purpose,
                 "is_used": False,
-                "expires_at": {"$gt": datetime.utcnow()}
+                "expires_at": {"$gt": _utc_now()}
             })
             
             if not otp_doc:
@@ -250,7 +254,7 @@ class OTPService:
                     "expires_in": 0
                 }
             
-            expires_in = (otp_doc["expires_at"] - datetime.utcnow()).total_seconds()
+            expires_in = (otp_doc["expires_at"] - _utc_now()).total_seconds()
             
             return {
                 "exists": True,
@@ -273,7 +277,7 @@ class OTPService:
                 "user_id": user_id,
                 "purpose": purpose,
                 "is_used": False,
-                "expires_at": {"$gt": datetime.utcnow()}
+                "expires_at": {"$gt": _utc_now()}
             })
             
             if not otp_doc:

@@ -15,7 +15,7 @@ Features:
 
 import os
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List, Tuple
 from minio import Minio
 from minio.error import S3Error
@@ -55,7 +55,7 @@ class StorageService:
         """
         
         # Extract date components
-        upload_date = metadata.uploaded_at or datetime.utcnow()
+        upload_date = metadata.uploaded_at or datetime.now(timezone.utc).replace(tzinfo=None)
         year = upload_date.strftime("%Y")
         month = upload_date.strftime("%m")
         
@@ -135,7 +135,7 @@ class StorageService:
             
             # 2. Store metadata as separate JSON file
             metadata_path = self._generate_metadata_path(user_id, metadata.file_id)
-            metadata_json = json.dumps(metadata.dict(), default=str, indent=2)
+            metadata_json = json.dumps(metadata.model_dump(), default=str, indent=2)
             await self._upload_bytes(metadata_path, metadata_json.encode(), "application/json")
             storage_paths["metadata"] = metadata_path
             
@@ -192,7 +192,7 @@ class StorageService:
         for path in storage_paths.values():
             try:
                 self.minio_client.remove_object(self.bucket_name, path)
-            except:
+            except Exception:
                 pass  # Ignore errors during cleanup
 
 

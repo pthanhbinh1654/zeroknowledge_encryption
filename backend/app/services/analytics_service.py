@@ -4,7 +4,7 @@ Analytics Service - Security Reports & Analytics
 Service tạo báo cáo bảo mật, thống kê, và analytics.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 import logging
 from collections import defaultdict
@@ -14,6 +14,10 @@ from app.database import get_database
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class AnalyticsService:
     """Service phân tích và báo cáo"""
@@ -102,7 +106,7 @@ class AnalyticsService:
                 algorithm_stats[item["_id"]] = item["count"]
 
             # Thống kê hoạt động gần đây
-            now = datetime.utcnow()
+            now = _utc_now()
             last_30d = now - timedelta(days=30)
 
             recent_activity = self.db.encrypted_files.count_documents({
@@ -140,7 +144,7 @@ class AnalyticsService:
         """
         try:
             # Thời gian
-            now = datetime.utcnow()
+            now = _utc_now()
             last_24h = now - timedelta(hours=24)
             last_7d = now - timedelta(days=7)
             last_30d = now - timedelta(days=30)
@@ -219,27 +223,28 @@ class AnalyticsService:
         """Lấy thống kê OTP"""
         try:
             # OTP trong 24h
-            otps_24h = self.db.otps.count_documents({
+            otps_24h = self.db.otp_codes.count_documents({
                 **base_filter,
                 "created_at": {"$gte": last_24h}
             })
             
             # OTP thành công trong 24h
-            successful_otps_24h = self.db.otps.count_documents({
+            successful_otps_24h = self.db.otp_codes.count_documents({
                 **base_filter,
                 "created_at": {"$gte": last_24h},
                 "is_used": True
             })
             
             # OTP hết hạn trong 24h
-            expired_otps_24h = self.db.otps.count_documents({
+            expired_otps_24h = self.db.otp_codes.count_documents({
                 **base_filter,
                 "created_at": {"$gte": last_24h},
-                "is_expired": True
+                "expires_at": {"$lt": _utc_now()},
+                "is_used": False
             })
             
             # OTP theo loại
-            otp_by_type = list(self.db.otps.aggregate([
+            otp_by_type = list(self.db.otp_codes.aggregate([
                 {"$match": {**base_filter, "created_at": {"$gte": last_7d}}},
                 {"$group": {"_id": "$purpose", "count": {"$sum": 1}}}
             ]))
@@ -269,7 +274,7 @@ class AnalyticsService:
             active_sessions = self.db.sessions.count_documents({
                 **base_filter,
                 "status": "active",
-                "expires_at": {"$gt": datetime.utcnow()}
+                "expires_at": {"$gt": _utc_now()}
             })
             
             # Session bị revoke trong 24h
@@ -432,7 +437,7 @@ class AnalyticsService:
         try:
             # Default date range: last 30 days
             if not end_date:
-                end_date = datetime.utcnow()
+                end_date = _utc_now()
             if not start_date:
                 start_date = end_date - timedelta(days=30)
             
@@ -474,9 +479,9 @@ class AnalyticsService:
                 otp_filter["user_id"] = user_id
             
             otp_stats = {
-                "total_otps": self.db.otps.count_documents(otp_filter),
-                "successful_otps": self.db.otps.count_documents({**otp_filter, "is_used": True}),
-                "expired_otps": self.db.otps.count_documents({**otp_filter, "is_expired": True})
+                "total_otps": self.db.otp_codes.count_documents(otp_filter),
+                "successful_otps": self.db.otp_codes.count_documents({**otp_filter, "is_used": True}),
+                "expired_otps": self.db.otp_codes.count_documents({**otp_filter, "expires_at": {"$lt": _utc_now()}, "is_used": False})
             }
             
             # Session statistics
@@ -509,7 +514,7 @@ class AnalyticsService:
                     "user_id": user_id,
                     "start_date": start_date.isoformat(),
                     "end_date": end_date.isoformat(),
-                    "generated_at": datetime.utcnow().isoformat()
+                    "generated_at": _utc_now().isoformat()
                 },
                 "summary": {
                     "total_events": total_events,
@@ -649,19 +654,23 @@ class AnalyticsService:
             Dict chứa dữ liệu analytics chi tiết
         """
         try:
-            user_oid = ObjectId(user_id)
+            user_filter: Any = (
+                {"$in": [ObjectId(user_id), user_id]}
+                if ObjectId.is_valid(user_id)
+                else user_id
+            )
 
             # Overview statistics
-            overview = self._get_overview_stats(user_oid, start_date, end_date)
+            overview = self._get_overview_stats(user_filter, start_date, end_date)
 
             # Trends data
-            trends = self._get_trends_data(user_oid, start_date, end_date)
+            trends = self._get_trends_data(user_filter, start_date, end_date)
 
             # Security data
-            security = self._get_security_data(user_oid, start_date, end_date)
+            security = self._get_security_data(user_filter, start_date, end_date)
 
             # Performance data
-            performance = self._get_performance_data(user_oid, start_date, end_date)
+            performance = self._get_performance_data(user_filter, start_date, end_date)
 
             return {
                 "overview": overview,
@@ -911,6 +920,91 @@ class AnalyticsService:
         except Exception as e:
             logger.error(f"Error getting performance data: {e}")
             return {}
+
+    async def get_file_analytics(
+        self,
+        user_id: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> Dict[str, Any]:
+        """Lấy analytics về file upload/download của user trong khoảng thời gian."""
+        try:
+            files = list(
+                self.db.encrypted_files.find(
+                    {
+                        "user_id": user_id,
+                        "uploaded_at": {"$gte": start_date, "$lte": end_date},
+                    }
+                )
+            )
+            total_uploads = len(files)
+            total_bytes = sum(int(f.get("file_size", 0)) for f in files)
+            by_algo: Dict[str, int] = {}
+            for f in files:
+                algo = str(f.get("encryption_algorithm") or f.get("algorithm") or "Unknown")
+                by_algo[algo] = by_algo.get(algo, 0) + 1
+
+            return {
+                "total_uploads": total_uploads,
+                "total_bytes": total_bytes,
+                "by_algorithm": by_algo,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+            }
+        except Exception as e:
+            logger.error(f"Error in get_file_analytics: {e}")
+            return {"total_uploads": 0, "total_bytes": 0, "by_algorithm": {}}
+
+    async def get_usage_trends(
+        self,
+        user_id: str,
+        metric: str,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> Dict[str, Any]:
+        """Lấy xu hướng sử dụng lưu trữ/upload theo ngày."""
+        try:
+            files = list(
+                self.db.encrypted_files.find(
+                    {
+                        "user_id": user_id,
+                        "uploaded_at": {"$gte": start_date, "$lte": end_date},
+                    }
+                )
+            )
+            daily: Dict[str, Dict[str, int]] = defaultdict(lambda: {"uploads": 0, "bytes": 0})
+            for f in files:
+                ts = f.get("uploaded_at") or f.get("created_at")
+                if isinstance(ts, datetime):
+                    day = ts.strftime("%Y-%m-%d")
+                    daily[day]["uploads"] += 1
+                    daily[day]["bytes"] += int(f.get("file_size", 0))
+
+            series = [
+                {"date": d, "uploads": v["uploads"], "storage_bytes": v["bytes"]}
+                for d, v in sorted(daily.items())
+            ]
+            return {"metric": metric, "series": series}
+        except Exception as e:
+            logger.error(f"Error in get_usage_trends: {e}")
+            return {"metric": metric, "series": []}
+
+    async def generate_summary_report(
+        self,
+        user_id: str,
+        report_type: str = "monthly",
+    ) -> Dict[str, Any]:
+        """Tạo báo cáo tổng hợp cho dashboard."""
+        days_map = {"daily": 1, "weekly": 7, "monthly": 30}
+        days = days_map.get(report_type, 30)
+        end_date = _utc_now()
+        start_date = end_date - timedelta(days=days)
+        return self.generate_security_report(
+            user_id=user_id,
+            start_date=start_date,
+            end_date=end_date,
+            report_type="summary",
+        )
 
 # Global instance
 analytics_service = AnalyticsService()

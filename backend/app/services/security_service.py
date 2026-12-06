@@ -5,8 +5,9 @@ Service quản lý bảo mật, audit logs, và monitoring.
 """
 
 import logging
+import re
 from typing import Dict, List, Any, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from pymongo import DESCENDING
 
@@ -14,6 +15,16 @@ from app.database import get_database
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _to_user_id_filter(user_id: str) -> Any:
+    if ObjectId.is_valid(user_id):
+        return {"$in": [ObjectId(user_id), user_id]}
+    return user_id
 
 class SecurityService:
     """Service quản lý bảo mật và audit logs"""
@@ -48,17 +59,21 @@ class SecurityService:
         """
         try:
             # Get username
-            user = self.db.users.find_one({"_id": ObjectId(user_id)})
+            user = (
+                self.db.users.find_one({"_id": ObjectId(user_id)})
+                if ObjectId.is_valid(user_id)
+                else None
+            )
             username = user.get("username", "unknown") if user else "unknown"
             
             # Create security event document
             event_doc = {
                 "event_type": event_type,
-                "user_id": ObjectId(user_id),
+                "user_id": ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id,
                 "username": username,
                 "ip_address": ip_address,
                 "user_agent": user_agent,
-                "timestamp": datetime.utcnow(),
+                "timestamp": _utc_now(),
                 "details": details or {},
                 "severity": severity,
                 "status": status
@@ -98,7 +113,7 @@ class SecurityService:
         """
         try:
             # Build query
-            query = {"user_id": ObjectId(user_id)}
+            query: Dict[str, Any] = {"user_id": _to_user_id_filter(user_id)}
             
             if filters:
                 if "event_type" in filters:
@@ -119,12 +134,12 @@ class SecurityService:
                     query["timestamp"] = date_query
                     
                 if "search" in filters:
-                    search_term = filters["search"]
+                    escaped_term = re.escape(str(filters["search"])[:200])
                     query["$or"] = [
-                        {"ip_address": {"$regex": search_term, "$options": "i"}},
-                        {"username": {"$regex": search_term, "$options": "i"}},
-                        {"user_agent": {"$regex": search_term, "$options": "i"}},
-                        {"details": {"$regex": search_term, "$options": "i"}}
+                        {"ip_address": {"$regex": escaped_term, "$options": "i"}},
+                        {"username": {"$regex": escaped_term, "$options": "i"}},
+                        {"user_agent": {"$regex": escaped_term, "$options": "i"}},
+                        {"event_type": {"$regex": escaped_term, "$options": "i"}}
                     ]
             
             # Get total count
@@ -176,11 +191,11 @@ class SecurityService:
         """
         try:
             # Calculate date range
-            end_date = datetime.utcnow()
+            end_date = _utc_now()
             start_date = end_date - timedelta(days=days)
             
             query = {
-                "user_id": ObjectId(user_id),
+                "user_id": _to_user_id_filter(user_id),
                 "timestamp": {"$gte": start_date, "$lte": end_date}
             }
             
@@ -311,9 +326,9 @@ class SecurityService:
         """
         try:
             query = {
-                "user_id": ObjectId(user_id),
+                "user_id": _to_user_id_filter(user_id),
                 "severity": {"$in": ["high", "critical"]},
-                "timestamp": {"$gte": datetime.utcnow() - timedelta(days=7)}
+                "timestamp": {"$gte": _utc_now() - timedelta(days=7)}
             }
             
             cursor = self.db.security_events.find(query).sort("timestamp", DESCENDING).limit(limit)
@@ -347,10 +362,10 @@ class SecurityService:
         try:
             result = self.db.security_events.update_one(
                 {
-                    "_id": ObjectId(alert_id),
-                    "user_id": ObjectId(user_id)
+                    "_id": ObjectId(alert_id) if ObjectId.is_valid(alert_id) else alert_id,
+                    "user_id": _to_user_id_filter(user_id)
                 },
-                {"$set": {"acknowledged": True, "acknowledged_at": datetime.utcnow()}}
+                {"$set": {"acknowledged": True, "acknowledged_at": _utc_now()}}
             )
             
             return result.modified_count > 0
@@ -372,9 +387,9 @@ class SecurityService:
             # Check for multiple failed logins
             if event_type == "failed_login":
                 recent_failures = self.db.security_events.count_documents({
-                    "user_id": ObjectId(user_id),
+                    "user_id": _to_user_id_filter(user_id),
                     "event_type": "failed_login",
-                    "timestamp": {"$gte": datetime.utcnow() - timedelta(minutes=15)}
+                    "timestamp": {"$gte": _utc_now() - timedelta(minutes=15)}
                 })
                 
                 if recent_failures >= 5:
@@ -395,9 +410,9 @@ class SecurityService:
                 previous_ips = self.db.security_events.distinct(
                     "ip_address",
                     {
-                        "user_id": ObjectId(user_id),
+                        "user_id": _to_user_id_filter(user_id),
                         "event_type": "successful_login",
-                        "timestamp": {"$gte": datetime.utcnow() - timedelta(days=30)}
+                        "timestamp": {"$gte": _utc_now() - timedelta(days=30)}
                     }
                 )
                 
@@ -444,7 +459,7 @@ class SecurityService:
         """
         try:
             # Thời gian
-            now = datetime.utcnow()
+            now = _utc_now()
             last_24h = now - timedelta(hours=24)
             last_7d = now - timedelta(days=7)
             last_30d = now - timedelta(days=30)
@@ -516,7 +531,7 @@ class SecurityService:
                 "failed_logins_24h": 0,
                 "successful_logins": 0,
                 "recent_events": [],
-                "last_updated": datetime.utcnow().isoformat()
+                "last_updated": _utc_now().isoformat()
             }
 
 # Global instance

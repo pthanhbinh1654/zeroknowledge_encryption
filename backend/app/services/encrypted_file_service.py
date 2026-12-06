@@ -7,7 +7,7 @@ Server không bao giờ thấy dữ liệu gốc, chỉ lưu trữ dữ liệu �
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List, BinaryIO
 from bson import ObjectId
 
@@ -26,6 +26,10 @@ from app.services.user_service import user_service
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class EncryptedFileService:
     """Service xử lý file đã mã hóa theo Zero-Knowledge principles"""
@@ -58,10 +62,6 @@ class EncryptedFileService:
 
             files = []
             for file_doc in files_cursor:
-                # Debug: Log MongoDB document structure
-                logger.info(f"MongoDB file doc keys: {list(file_doc.keys())}")
-                logger.info(f"File: {file_doc.get('original_name')} - Size: {file_doc.get('file_size')} - Algorithm: {file_doc.get('encryption_algorithm')}")
-
                 # Map MongoDB fields to frontend format based on actual collection structure
                 file_size = file_doc.get("file_size", 0)  # Use actual field name from MongoDB
                 algorithm = file_doc.get("encryption_algorithm", "Unknown")  # Use actual field name
@@ -138,9 +138,9 @@ class EncryptedFileService:
                 "signature": file_data.get("signature"),
                 "public_key": file_data.get("public_key"),
                 "user_id": file_data.get("user_id", ""),
-                "timestamp": file_data.get("timestamp", datetime.utcnow().isoformat()),
-                "uploaded_at": datetime.utcnow(),
-                "created_at": datetime.utcnow(),
+                "timestamp": file_data.get("timestamp", _utc_now().isoformat()),
+                "uploaded_at": _utc_now(),
+                "created_at": _utc_now(),
                 "is_signed": bool(file_data.get("signature")),
                 "encryption_type": "password",  # Default type
                 "original_size": file_data.get("size", 0),
@@ -297,14 +297,23 @@ class EncryptedFileService:
                 {"file_id": file_id},
                 {
                     "$inc": {"access_count": 1},
-                    "$set": {"last_accessed": datetime.utcnow()}
+                    "$set": {"last_accessed": _utc_now()}
                 }
             )
             
-            # Lấy encrypted data từ MinIO
-            encrypted_data = minio_client.download_file(file_metadata["encrypted_name"])
+            # Lấy email user để xác định đúng MinIO bucket
+            user = user_service.get_user_by_id(user_id)
+            user_email = user.get("email") if user else None
+
+            # Lấy encrypted data từ MinIO (hoặc fallback từ MongoDB nếu được persist trực tiếp)
+            encrypted_data = minio_client.download_file(
+                file_metadata["encrypted_name"], user_email
+            )
+            if encrypted_data is None and file_metadata.get("encrypted_data"):
+                import base64
+                encrypted_data = base64.b64decode(file_metadata["encrypted_data"])
             
-            if not encrypted_data:
+            if encrypted_data is None:
                 raise ValueError("Encrypted data not found")
             
             # Log zero-knowledge operation
@@ -482,9 +491,11 @@ class EncryptedFileService:
                     message="File not found or access denied"
                 )
             
-            # Secure delete nếu được yêu cầu
-            if secure_delete:
-                minio_client.delete_file(file_metadata["encrypted_name"])
+            # Secure delete nếu được yêu cầu (xóa đúng trên bucket của user)
+            if secure_delete and file_metadata.get("encrypted_name"):
+                user = user_service.get_user_by_id(user_id)
+                user_email = user.get("email") if user else None
+                minio_client.delete_file(file_metadata["encrypted_name"], user_email)
             
             # Xóa metadata
             self.db.encrypted_files.delete_one({"file_id": file_id})
@@ -665,27 +676,24 @@ class EncryptedFileService:
             List[Dict]: Danh sách file gần đây
         """
         try:
-            # Convert string user_id to ObjectId
-            try:
-                object_id = ObjectId(user_id)
-            except Exception:
-                logger.error(f"Invalid user_id format: {user_id}")
-                return []
+            user_candidates: List[Any] = [user_id]
+            if ObjectId.is_valid(user_id):
+                user_candidates.append(ObjectId(user_id))
 
             # Query recent files
             files_cursor = self.db.encrypted_files.find(
-                {"user_id": object_id}
-            ).sort("created_at", -1).limit(limit)
+                {"user_id": {"$in": user_candidates}}
+            ).sort([("uploaded_at", -1), ("created_at", -1)]).limit(limit)
 
             recent_files = []
             for file_doc in files_cursor:
                 recent_files.append({
-                    "id": str(file_doc["_id"]),
-                    "filename": file_doc.get("filename", "Unknown"),
-                    "original_size": file_doc.get("original_size", 0),
-                    "encrypted_size": file_doc.get("encrypted_size", 0),
-                    "algorithm": file_doc.get("algorithm", "Unknown"),
-                    "created_at": file_doc.get("created_at"),
+                    "id": str(file_doc.get("file_id") or file_doc.get("_id")),
+                    "filename": file_doc.get("original_name") or file_doc.get("filename", "Unknown"),
+                    "original_size": file_doc.get("file_size") or file_doc.get("original_size", 0),
+                    "encrypted_size": file_doc.get("encrypted_size") or file_doc.get("file_size", 0),
+                    "algorithm": str(file_doc.get("encryption_algorithm") or file_doc.get("algorithm", "Unknown")),
+                    "created_at": file_doc.get("uploaded_at") or file_doc.get("created_at"),
                     "file_type": file_doc.get("file_type", "file")
                 })
 
@@ -725,7 +733,7 @@ class EncryptedFileService:
                 raise ValueError("No valid fields to update")
 
             # Add update timestamp
-            safe_updates['updated_at'] = datetime.utcnow()
+            safe_updates['updated_at'] = _utc_now()
 
             # Update the document
             result = self.db.encrypted_files.update_one(
@@ -733,8 +741,8 @@ class EncryptedFileService:
                 {"$set": safe_updates}
             )
 
-            if result.modified_count == 0:
-                raise ValueError("No changes were made")
+            if result.matched_count == 0:
+                raise ValueError("File not found")
 
             # Return updated document
             updated_doc = self.db.encrypted_files.find_one({

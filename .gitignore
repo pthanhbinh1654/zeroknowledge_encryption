@@ -24,8 +24,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python packaging build dirs (scoped to backend so frontend/src/lib is tracked)
+backend/lib/
+backend/lib64/
 parts/
 sdist/
 var/
@@ -120,3 +121,13 @@ backups/
 .claude/
 .gemini/
 .cursor/
+
+# Embedded SQLite & local encrypted blob vault data
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Playwright E2E artifacts
+frontend/playwright-report/
+frontend/test-results/

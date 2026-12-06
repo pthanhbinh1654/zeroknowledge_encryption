@@ -12,7 +12,7 @@ import logging
 import base64
 import json
 from typing import Dict, Any, Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.models.encrypted_file import (
     EncryptionAlgorithm,
@@ -72,6 +72,13 @@ class CryptoService:
                 type="asymmetric",
                 security_level="256-bit",
                 description="X25519 key exchange cho hybrid encryption",
+                recommended=True
+            ),
+            "Kyber1024": CryptoAlgorithmInfo(
+                name="Kyber1024",
+                type="asymmetric",
+                security_level="quantum-resistant",
+                description="Kyber1024 (ML-KEM-1024) KEM hậu lượng tử",
                 recommended=True
             ),
             "Kyber-1024": CryptoAlgorithmInfo(
@@ -148,14 +155,15 @@ class CryptoService:
     
     def generate_key_pair_info(self, algorithm: str) -> Optional[KeyPairResponse]:
         """Tạo thông tin key pair (client-side generation)"""
-        if algorithm not in ["X25519", "Kyber-1024", "Ed25519", "Dilithium3", "Dilithium5"]:
+        if algorithm not in ["X25519", "Kyber1024", "Kyber-1024", "Ed25519", "Dilithium3", "Dilithium5"]:
             return None
         
-        # Thông tin cho client-side generation
+        # Thông tin cho client-side generation (NIST FIPS 203/204 public key byte sizes)
         key_sizes = {
-            "X25519": 256,
-            "Kyber-1024": 1024,
-            "Ed25519": 256,
+            "X25519": 32,
+            "Kyber1024": 1568,
+            "Kyber-1024": 1568,
+            "Ed25519": 32,
             "Dilithium3": 1952,
             "Dilithium5": 2592
         }
@@ -194,9 +202,17 @@ class CryptoService:
             "X25519": {
                 "key_size": 32
             },
+            "Kyber1024": {
+                "public_key_size": 1568,
+                "private_key_size": 3168,
+                "ciphertext_size": 1568,
+                "shared_secret_size": 32
+            },
             "Kyber-1024": {
-                "key_size": 32,
-                "ciphertext_size": 1088
+                "public_key_size": 1568,
+                "private_key_size": 3168,
+                "ciphertext_size": 1568,
+                "shared_secret_size": 32
             },
             "Ed25519": {
                 "key_size": 32,
@@ -252,7 +268,7 @@ class CryptoService:
         return {
             "operation": operation,
             "user_id": user_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
             "zero_knowledge": True,
             "client_side_encryption": True,
             "no_plaintext_storage": True,

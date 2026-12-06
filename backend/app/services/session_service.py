@@ -7,7 +7,7 @@ Hỗ trợ session rotation, concurrent session limits, và session monitoring.
 
 import secrets
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List
 import logging
 from enum import Enum
@@ -17,6 +17,10 @@ from app.database import get_database
 from app.core.security import security_service
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class SessionStatus(str, Enum):
     """Trạng thái session"""
@@ -90,10 +94,10 @@ class SessionService:
                 "device_info": device_info or {},
                 "access_token_hash": self._hash_token(access_token),
                 "refresh_token_hash": self._hash_token(refresh_token),
-                "created_at": datetime.utcnow(),
-                "last_activity": datetime.utcnow(),
-                "expires_at": datetime.utcnow() + timedelta(minutes=self.session_timeout_minutes),
-                "refresh_expires_at": datetime.utcnow() + timedelta(days=self.refresh_token_timeout_days),
+                "created_at": _utc_now(),
+                "last_activity": _utc_now(),
+                "expires_at": _utc_now() + timedelta(minutes=self.session_timeout_minutes),
+                "refresh_expires_at": _utc_now() + timedelta(days=self.refresh_token_timeout_days),
                 "status": SessionStatus.ACTIVE.value,
                 "login_count": 1,
                 "suspicious_activity_count": 0
@@ -161,7 +165,7 @@ class SessionService:
                 "session_id": session_id,
                 "user_id": user_id,
                 "status": SessionStatus.ACTIVE.value,
-                "refresh_expires_at": {"$gt": datetime.utcnow()}
+                "refresh_expires_at": {"$gt": _utc_now()}
             })
             
             if not session_doc:
@@ -182,13 +186,14 @@ class SessionService:
             new_access_token = security_service.create_access_token(access_token_data)
             
             # Cập nhật session
+            new_expires_at = _utc_now() + timedelta(minutes=self.session_timeout_minutes)
             self.db.sessions.update_one(
                 {"session_id": session_id},
                 {
                     "$set": {
                         "access_token_hash": self._hash_token(new_access_token),
-                        "last_activity": datetime.utcnow(),
-                        "expires_at": datetime.utcnow() + timedelta(minutes=self.session_timeout_minutes)
+                        "last_activity": _utc_now(),
+                        "expires_at": new_expires_at
                     },
                     "$inc": {"login_count": 1}
                 }
@@ -199,7 +204,7 @@ class SessionService:
             return {
                 "session_id": session_id,
                 "access_token": new_access_token,
-                "expires_at": datetime.utcnow() + timedelta(minutes=self.session_timeout_minutes)
+                "expires_at": new_expires_at
             }
             
         except Exception as e:
@@ -223,7 +228,7 @@ class SessionService:
                 {
                     "$set": {
                         "status": SessionStatus.REVOKED.value,
-                        "revoked_at": datetime.utcnow(),
+                        "revoked_at": _utc_now(),
                         "revoke_reason": reason
                     }
                 }
@@ -271,7 +276,7 @@ class SessionService:
                 {
                     "$set": {
                         "status": SessionStatus.REVOKED.value,
-                        "revoked_at": datetime.utcnow(),
+                        "revoked_at": _utc_now(),
                         "revoke_reason": reason
                     }
                 }
@@ -300,7 +305,7 @@ class SessionService:
             sessions = list(self.db.sessions.find({
                 "user_id": user_id,
                 "status": SessionStatus.ACTIVE.value,
-                "expires_at": {"$gt": datetime.utcnow()}
+                "expires_at": {"$gt": _utc_now()}
             }, {"_id": 0}))
             
             return sessions
@@ -317,8 +322,8 @@ class SessionService:
                 {"session_id": session_id},
                 {
                     "$set": {
-                        "last_activity": datetime.utcnow(),
-                        "expires_at": datetime.utcnow() + timedelta(minutes=self.session_timeout_minutes)
+                        "last_activity": _utc_now(),
+                        "expires_at": _utc_now() + timedelta(minutes=self.session_timeout_minutes)
                     }
                 }
             )
@@ -380,7 +385,7 @@ class SessionService:
             result = self.db.sessions.update_many(
                 {
                     "status": SessionStatus.ACTIVE.value,
-                    "expires_at": {"$lt": datetime.utcnow()}
+                    "expires_at": {"$lt": _utc_now()}
                 },
                 {"$set": {"status": SessionStatus.EXPIRED.value}}
             )
@@ -389,7 +394,7 @@ class SessionService:
                 logger.info(f"Marked {result.modified_count} sessions as expired")
             
             # Xóa session cũ (sau 30 ngày)
-            cutoff_time = datetime.utcnow() - timedelta(days=30)
+            cutoff_time = _utc_now() - timedelta(days=30)
             delete_result = self.db.sessions.delete_many({
                 "created_at": {"$lt": cutoff_time}
             })

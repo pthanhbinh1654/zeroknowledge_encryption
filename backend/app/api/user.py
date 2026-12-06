@@ -117,18 +117,23 @@ async def update_user_info(
 
 @router.get("/stats", response_model=Dict[str, Any])
 async def get_user_stats(
-    current_user: UserInDB = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
     Lấy thống kê hoạt động của user
-    
-    Returns:
-        Thống kê: số file, dung lượng, hoạt động gần đây
     """
     try:
-        stats = user_service.get_user_stats(str(current_user.id))
+        user_id = current_user.get("sub") or current_user.get("id")
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid user token"
+            )
+        stats = user_service.get_user_stats(str(user_id))
         return stats
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error getting user stats: {e}")
         raise HTTPException(
@@ -217,23 +222,23 @@ async def get_user_settings(
         )
 
 
-@router.put("/settings", response_model=Dict[str, str])
+@router.put("/settings", response_model=Dict[str, Any])
 async def update_user_settings(
     settings: Dict[str, Any],
-    current_user: UserInDB = Depends(get_current_user)
+    current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
     Cập nhật cài đặt user
-
-    Args:
-        settings: Cài đặt mới
-
-    Returns:
-        Thông báo kết quả
     """
     try:
+        user_id = current_user.get("sub") or current_user.get("id")
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid user token"
+            )
         result = user_service.update_user_settings(
-            str(current_user.id),
+            str(user_id),
             settings
         )
 

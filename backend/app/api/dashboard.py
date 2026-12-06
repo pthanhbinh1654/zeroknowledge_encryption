@@ -7,7 +7,7 @@ API endpoints cho dashboard với thống kê, analytics, và báo cáo.
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Dict, Any, List
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.security import get_current_user, SecurityService
 from app.services.analytics_service import AnalyticsService
@@ -69,7 +69,7 @@ async def get_file_analytics(
         user_id = current_user["sub"]
         
         # Xác định khoảng thời gian
-        end_date = datetime.utcnow()
+        end_date = datetime.now(timezone.utc).replace(tzinfo=None)
         if period == "1d":
             start_date = end_date - timedelta(days=1)
         elif period == "7d":
@@ -247,7 +247,7 @@ async def get_usage_trends(
         user_id = current_user["sub"]
         
         # Xác định khoảng thời gian
-        end_date = datetime.utcnow()
+        end_date = datetime.now(timezone.utc).replace(tzinfo=None)
         if period == "7d":
             start_date = end_date - timedelta(days=7)
         elif period == "30d":

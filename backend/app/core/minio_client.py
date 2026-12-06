@@ -1,100 +1,81 @@
+"""
+Encrypted Object Storage Facade
+===============================
+Supports LocalBlobStorage (default, zero external containers) and MinIO/S3
+(`STORAGE_BACKEND=minio`) behind a single uniform `minio_client` proxy.
+"""
+
+import hashlib
+import logging
+import re
+from typing import Any, BinaryIO, Optional
 
 from minio import Minio
 from minio.error import S3Error
-import logging
-from typing import Optional, BinaryIO
+
 from app.core.config import settings
+from app.storage.local_blob import LocalBlobStorage
 
 logger = logging.getLogger(__name__)
 
 
 class MinIOClient:
-    """
-    MinIO Client wrapper cho việc lưu trữ file mã hóa
-
-    Features:
-    - Upload/download file mã hóa
-    - Quản lý bucket riêng cho từng user
-    - Stream file để tiết kiệm bộ nhớ
-    - Automatic retry và error handling
-    """
+    """MinIO Client wrapper cho việc lưu trữ file mã hóa."""
 
     def __init__(self):
-        """Khởi tạo MinIO client với config từ environment"""
         self.client = Minio(
             settings.MINIO_ENDPOINT,
             access_key=settings.MINIO_ACCESS_KEY,
             secret_key=settings.MINIO_SECRET_KEY,
-            secure=settings.MINIO_USE_SSL
+            secure=settings.MINIO_USE_SSL,
         )
         self.default_bucket_name = settings.MINIO_BUCKET_NAME
-        # Cache for checked buckets
-        self._checked_buckets = set()
+        self.bucket_name = settings.MINIO_BUCKET_NAME
+        self._checked_buckets: set[str] = set()
 
     def _get_user_bucket_name(self, user_email: str) -> str:
-        """
-        Tạo tên bucket cho user dựa trên email
-
-        Args:
-            user_email: Email của user
-
-        Returns:
-            str: Tên bucket hợp lệ cho MinIO
-        """
-        # Chuyển email thành tên bucket hợp lệ (lowercase, chỉ chứa a-z, 0-9, -, .)
-        import re
-        bucket_name = user_email.lower()
-        bucket_name = re.sub(r'[^a-z0-9.-]', '-', bucket_name)
-        # Đảm bảo bucket name không bắt đầu hoặc kết thúc bằng dấu -
-        bucket_name = bucket_name.strip('-')
-        # Thêm prefix để tránh conflict
-        bucket_name = f"user-{bucket_name}"
+        """Tạo tên bucket hợp lệ theo chuẩn S3 (3-63 ký tự, lowercase)."""
+        normalized = user_email.strip().lower()
+        slug = re.sub(r"[^a-z0-9-]", "-", normalized)
+        slug = re.sub(r"-+", "-", slug).strip("-")
+        if not slug:
+            slug = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+        bucket_name = f"user-{slug}"
+        if len(bucket_name) > 63:
+            digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:10]
+            bucket_name = f"{bucket_name[:52].rstrip('-')}-{digest}"
         return bucket_name
 
-    def _ensure_bucket_exists(self, bucket_name: str):
-        """Đảm bảo bucket tồn tại, tạo mới nếu chưa có"""
+    def _ensure_bucket_exists(self, bucket_name: str) -> bool:
         if bucket_name in self._checked_buckets:
-            return
-
+            return True
         try:
             if not self.client.bucket_exists(bucket_name):
                 self.client.make_bucket(bucket_name)
                 logger.info(f"Created MinIO bucket: {bucket_name}")
             self._checked_buckets.add(bucket_name)
+            return True
         except Exception as e:
             logger.warning(f"MinIO not available for bucket {bucket_name}: {e}")
-            # Don't raise error, just log warning
-
-    def _check_connection(self, bucket_name: str):
-        """Kiểm tra kết nối MinIO"""
-        try:
-            self._ensure_bucket_exists(bucket_name)
-            return True
-        except Exception:
             return False
 
-    def upload_file(self, file_name: str, file_data: BinaryIO, file_size: int, user_email: str = None) -> bool:
-        """
-        Upload file mã hóa lên MinIO
+    def _check_connection(self, bucket_name: Optional[str] = None) -> bool:
+        target_bucket = bucket_name or self.default_bucket_name
+        return self._ensure_bucket_exists(target_bucket)
 
-        Args:
-            file_name: Tên file (thường là original_name.enc)
-            file_data: File stream (BinaryIO)
-            file_size: Kích thước file
-            user_email: Email của user (để tạo bucket riêng)
-
-        Returns:
-            bool: True nếu thành công
-
-        Note:
-            - File được stream trực tiếp, không load toàn bộ vào RAM
-            - Tự động retry nếu lỗi network
-            - Mỗi user có bucket riêng
-        """
+    def upload_file(
+        self,
+        file_name: str,
+        file_data: BinaryIO,
+        file_size: int,
+        user_email: Optional[str] = None,
+    ) -> bool:
         try:
-            # Xác định bucket name
-            bucket_name = self._get_user_bucket_name(user_email) if user_email else self.default_bucket_name
-
+            bucket_name = (
+                self._get_user_bucket_name(user_email)
+                if user_email
+                else self.default_bucket_name
+            )
             if not self._check_connection(bucket_name):
                 logger.error(f"MinIO not available for bucket: {bucket_name}")
                 return False
@@ -107,122 +88,109 @@ class MinIOClient:
                 content_type="application/octet-stream",
                 metadata={
                     "encryption": "true",
-                    "user_email": user_email or "unknown"
-                }
+                    "user_email": user_email or "unknown",
+                },
             )
             logger.info(f"Uploaded encrypted file: {file_name} to bucket: {bucket_name}")
             return True
-        except S3Error as e:
+        except (S3Error, Exception) as e:
             logger.error(f"Error uploading file to MinIO: {e}")
             return False
-    
-    def download_file(self, file_name: str, user_email: str = None) -> Optional[bytes]:
-        """
-        Download file mã hóa từ MinIO
 
-        Args:
-            file_name: Tên file cần download
-            user_email: Email của user (để xác định bucket)
+    def download_file(
+        self, file_name: str, user_email: Optional[str] = None
+    ) -> Optional[bytes]:
+        buckets_to_try = []
+        if user_email:
+            buckets_to_try.append(self._get_user_bucket_name(user_email))
+        if self.default_bucket_name not in buckets_to_try:
+            buckets_to_try.append(self.default_bucket_name)
 
-        Returns:
-            bytes: Nội dung file hoặc None nếu lỗi
+        for bucket_name in buckets_to_try:
+            response = None
+            try:
+                response = self.client.get_object(bucket_name, file_name)
+                return response.read()
+            except (S3Error, Exception) as e:
+                logger.debug(f"Object {file_name} not fetched from {bucket_name}: {e}")
+            finally:
+                if response is not None:
+                    try:
+                        response.close()
+                        response.release_conn()
+                    except Exception:
+                        pass
+        logger.error(f"Error downloading file from MinIO: {file_name}")
+        return None
 
-        Warning:
-            - Chỉ dùng cho file nhỏ
-            - File lớn nên dùng download_file_stream()
-        """
+    def download_file_stream(
+        self, file_name: str, user_email: Optional[str] = None
+    ):
         try:
-            bucket_name = self._get_user_bucket_name(user_email) if user_email else self.default_bucket_name
-            response = self.client.get_object(bucket_name, file_name)
-            data = response.read()
-            response.close()
-            response.release_conn()
-            return data
-        except S3Error as e:
-            logger.error(f"Error downloading file from MinIO: {e}")
-            return None
-
-    def download_file_stream(self, file_name: str, user_email: str = None):
-        """
-        Stream download file từ MinIO (cho file lớn)
-
-        Args:
-            file_name: Tên file cần download
-            user_email: Email của user (để xác định bucket)
-
-        Returns:
-            HTTPResponse stream hoặc None nếu lỗi
-
-        Note:
-            - Caller phải đóng stream sau khi dùng
-            - Phù hợp cho streaming response về client
-        """
-        try:
-            bucket_name = self._get_user_bucket_name(user_email) if user_email else self.default_bucket_name
+            bucket_name = (
+                self._get_user_bucket_name(user_email)
+                if user_email
+                else self.default_bucket_name
+            )
             return self.client.get_object(bucket_name, file_name)
-        except S3Error as e:
+        except (S3Error, Exception) as e:
             logger.error(f"Error streaming file from MinIO: {e}")
             return None
-    
-    def delete_file(self, file_name: str, user_email: str = None) -> bool:
-        """
-        Xóa file khỏi MinIO
 
-        Args:
-            file_name: Tên file cần xóa
-            user_email: Email của user (để xác định bucket)
-
-        Returns:
-            bool: True nếu thành công
-        """
+    def delete_file(
+        self, file_name: str, user_email: Optional[str] = None
+    ) -> bool:
         try:
-            bucket_name = self._get_user_bucket_name(user_email) if user_email else self.default_bucket_name
+            bucket_name = (
+                self._get_user_bucket_name(user_email)
+                if user_email
+                else self.default_bucket_name
+            )
             self.client.remove_object(bucket_name, file_name)
             logger.info(f"Deleted file from MinIO: {file_name} from bucket: {bucket_name}")
             return True
-        except S3Error as e:
+        except (S3Error, Exception) as e:
             logger.error(f"Error deleting file from MinIO: {e}")
             return False
 
-    def file_exists(self, file_name: str, user_email: str = None) -> bool:
-        """
-        Kiểm tra file có tồn tại trong MinIO không
-
-        Args:
-            file_name: Tên file cần kiểm tra
-            user_email: Email của user (để xác định bucket)
-
-        Returns:
-            bool: True nếu file tồn tại
-        """
+    def file_exists(
+        self, file_name: str, user_email: Optional[str] = None
+    ) -> bool:
         try:
-            bucket_name = self._get_user_bucket_name(user_email) if user_email else self.default_bucket_name
+            bucket_name = (
+                self._get_user_bucket_name(user_email)
+                if user_email
+                else self.default_bucket_name
+            )
             self.client.stat_object(bucket_name, file_name)
             return True
-        except S3Error:
+        except (S3Error, Exception):
             return False
 
     def list_user_files(self, user_email: str) -> list:
-        """
-        Liệt kê tất cả file của user trong bucket riêng
-
-        Args:
-            user_email: Email của user
-
-        Returns:
-            list: Danh sách file objects
-        """
         try:
             bucket_name = self._get_user_bucket_name(user_email)
             if not self.client.bucket_exists(bucket_name):
                 return []
-
-            objects = self.client.list_objects(bucket_name)
-            return list(objects)
-        except S3Error as e:
+            return list(self.client.list_objects(bucket_name))
+        except (S3Error, Exception) as e:
             logger.error(f"Error listing files for user {user_email}: {e}")
             return []
 
 
-# Singleton instance
-minio_client = MinIOClient()
+def create_storage_client() -> Any:
+    """Instantiate active encrypted object storage backend based on settings."""
+    if settings.STORAGE_BACKEND.lower() == "minio":
+        return MinIOClient()
+    return LocalBlobStorage(
+        base_dir=settings.LOCAL_STORAGE_PATH,
+        default_bucket_name=settings.MINIO_BUCKET_NAME,
+    )
+
+
+minio_client: Any = create_storage_client()
+
+
+def get_minio_client() -> Any:
+    """Return underlying MinIO SDK client if MinIO backend is active, else storage client."""
+    return getattr(minio_client, "client", minio_client)

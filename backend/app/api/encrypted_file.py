@@ -5,13 +5,15 @@ API endpoints cho upload, encrypt, decrypt, download file.
 Đảm bảo Zero-Knowledge và streaming response.
 """
 
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, status
+from fastapi import APIRouter, Body, UploadFile, File, Form, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from typing import Optional, Dict, Any, List
+from urllib.parse import quote
 import json
 import logging
+import re
 
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_rate_limit
 from app.models.user import UserInDB
 from app.models.encrypted_file import (
     FileUploadRequest,
@@ -35,8 +37,8 @@ router = APIRouter()
 @router.get("/user-files")
 async def get_user_files_for_frontend(
     current_user: Dict[str, Any] = Depends(get_current_user),
-    limit: int = 50,
-    offset: int = 0
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0)
 ):
     """
     Lấy danh sách file đã mã hóa của user cho frontend
@@ -101,9 +103,9 @@ async def persist_file_to_mongodb(
 
 @router.get("/files", response_model=FileListResponse)
 async def get_user_files(
-    current_user: UserInDB = Depends(get_current_user),
-    limit: int = 50,
-    offset: int = 0
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0)
 ):
     """
     Lấy danh sách file đã mã hóa của user
@@ -146,7 +148,11 @@ async def get_user_files(
         )
 
 
-@router.post("/upload", response_model=FileOperationResult)
+@router.post(
+    "/upload",
+    response_model=FileOperationResult,
+    dependencies=[Depends(require_rate_limit("upload"))],
+)
 async def upload_and_encrypt_file(
     file: UploadFile = File(...),
     encryption_data: str = Form(...),  # JSON string của FileUploadRequest
@@ -325,15 +331,21 @@ async def download_encrypted_file(
                 detail="File not found or access denied"
             )
         
-        # Return encrypted data as streaming response
+        # Return encrypted data as streaming response with RFC 5987 safe headers
         encrypted_data = result["encrypted_data"]
+        raw_filename = str(result["file_metadata"].get("filename") or "encrypted_file")
+        ascii_safe = re.sub(r'[^\x20-\x7E]|["\\\r\n]', "_", raw_filename) or "encrypted_file"
+        utf8_quoted = quote(f"{raw_filename}.enc")
         
         return StreamingResponse(
             iter([encrypted_data]),
             media_type="application/octet-stream",
             headers={
-                "Content-Disposition": f"attachment; filename={result['file_metadata']['filename']}.enc",
-                "X-File-Metadata": json.dumps(result["file_metadata"]),
+                "Content-Disposition": (
+                    f'attachment; filename="{ascii_safe}.enc"; '
+                    f"filename*=UTF-8''{utf8_quoted}"
+                ),
+                "X-File-Metadata": json.dumps(result["file_metadata"], ensure_ascii=True),
                 "X-Zero-Knowledge": "true"
             }
         )
@@ -438,9 +450,9 @@ async def bulk_upload_files(
 
 @router.get("/list", response_model=FileListResponse)
 async def list_encrypted_files(
-    page: int = 1,
-    per_page: int = 20,
-    current_user: UserInDB = Depends(get_current_user)
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=200),
+    current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
     Lấy danh sách file đã mã hóa của user
@@ -473,20 +485,14 @@ async def list_encrypted_files(
 @router.delete("/{file_id}", response_model=FileOperationResult)
 async def delete_encrypted_file(
     file_id: str,
-    request: SecureDeleteRequest,
-    current_user: UserInDB = Depends(get_current_user)
+    request: Optional[SecureDeleteRequest] = Body(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
     Xóa file mã hóa
-    
-    Process:
-    1. Validate quyền và xác nhận
-    2. Xóa file từ MinIO
-    3. Xóa metadata từ database
-    4. Secure delete nếu được yêu cầu
     """
     try:
-        if not request.confirm:
+        if request is not None and not request.confirm:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Confirmation required for file deletion"
@@ -559,6 +565,15 @@ async def update_encrypted_file(
             data=result
         )
 
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        status_code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in str(ve).lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=status_code, detail=str(ve))
     except Exception as e:
         logger.error(f"Error in update_encrypted_file: {e}")
         raise HTTPException(
@@ -632,6 +647,8 @@ async def batch_delete_files(
 
         return {"results": results}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in batch_delete_files: {e}")
         raise HTTPException(

@@ -7,7 +7,7 @@ Initialize MongoDB database with required collections and indexes.
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.errors import CollectionInvalid
 
@@ -94,7 +94,7 @@ def create_collections():
                     "required": ["username", "email", "hashed_password", "created_at"],
                     "properties": {
                         "username": {"bsonType": "string", "minLength": 3, "maxLength": 50},
-                        "email": {"bsonType": "string", "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"},
+                        "email": {"bsonType": "string", "pattern": r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"},
                         "hashed_password": {"bsonType": "string"},
                         "is_active": {"bsonType": "bool"},
                         "is_verified": {"bsonType": "bool"},
@@ -112,9 +112,9 @@ def create_collections():
             db.create_collection("encrypted_files", validator={
                 "$jsonSchema": {
                     "bsonType": "object",
-                    "required": ["user_id", "filename", "file_path", "algorithm", "uploaded_at"],
+                    "required": ["user_id", "uploaded_at"],
                     "properties": {
-                        "user_id": {"bsonType": "objectId"},
+                        "user_id": {"bsonType": ["string", "objectId"]},
                         "filename": {"bsonType": "string"},
                         "file_path": {"bsonType": "string"},
                         "algorithm": {"bsonType": "string"},
@@ -136,7 +136,7 @@ def create_collections():
                     "bsonType": "object",
                     "required": ["user_id", "event_type", "timestamp"],
                     "properties": {
-                        "user_id": {"bsonType": "objectId"},
+                        "user_id": {"bsonType": ["string", "objectId"]},
                         "event_type": {"bsonType": "string"},
                         "ip_address": {"bsonType": "string"},
                         "user_agent": {"bsonType": "string"},
@@ -188,25 +188,26 @@ def create_admin_user():
         admin_user = db.users.find_one({"email": "admin@example.com"})
         
         if not admin_user:
-            logger.info("Creating default admin user...")
-            
+            import os
+            import secrets
             from app.core.security import get_password_hash
-            
+            admin_password = os.getenv("INITIAL_ADMIN_PASSWORD") or secrets.token_urlsafe(16)
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
             admin_data = {
                 "username": "admin",
                 "email": "admin@example.com",
-                "hashed_password": get_password_hash("admin123"),
+                "hashed_password": get_password_hash(admin_password),
                 "is_active": True,
                 "is_verified": True,
                 "is_admin": True,
-                "created_at": datetime.utcnow(),
-                "updated_at": datetime.utcnow()
+                "role": "admin",
+                "created_at": now,
+                "updated_at": now
             }
             
             result = db.users.insert_one(admin_data)
             logger.info(f"Admin user created with ID: {result.inserted_id}")
-            logger.warning("Default admin credentials: admin@example.com / admin123")
-            logger.warning("Please change the admin password after first login!")
+            logger.warning("Please rotate the initial admin password immediately after first login!")
         else:
             logger.info("Admin user already exists")
             

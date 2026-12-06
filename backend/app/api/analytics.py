@@ -6,8 +6,10 @@ API endpoints cho dashboard bảo mật và báo cáo analytics.
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional, Dict, Any
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
+import csv
+import io
 import logging
 
 from app.core.security import get_current_user
@@ -15,6 +17,17 @@ from app.services.analytics_service import analytics_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _sanitize_csv_cell(value: Any) -> str:
+    text = str(value) if value is not None else ""
+    if text and text[0] in ("=", "+", "-", "@"):
+        return f"'{text}"
+    return text
 
 # Models
 class DashboardRequest(BaseModel):
@@ -60,7 +73,7 @@ async def get_security_dashboard(
             "success": True,
             "dashboard": dashboard_data,
             "user_id": target_user_id,
-            "generated_at": datetime.utcnow().isoformat()
+            "generated_at": _utc_now().isoformat()
         }
         
     except HTTPException:
@@ -197,7 +210,7 @@ async def get_security_statistics(
         target_user_id = user_id or current_user["sub"]
         
         # Calculate time period
-        now = datetime.utcnow()
+        now = _utc_now()
         if period == "24h":
             start_date = now - timedelta(hours=24)
         elif period == "7d":
@@ -299,7 +312,7 @@ async def export_security_data_csv(
         
         # Default date range: last 30 days
         if not end_date:
-            end_date = datetime.utcnow()
+            end_date = _utc_now()
         if not start_date:
             start_date = end_date - timedelta(days=30)
         
@@ -321,7 +334,7 @@ async def export_security_data_csv(
         if data_type == "events":
             data = list(db.security_logs.find(filter_query, {"_id": 0}))
         elif data_type == "otp":
-            data = list(db.otps.find(filter_query, {"_id": 0}))
+            data = list(db.otp_codes.find(filter_query, {"_id": 0}))
         elif data_type == "sessions":
             data = list(db.sessions.find(filter_query, {"_id": 0}))
         else:
@@ -330,24 +343,15 @@ async def export_security_data_csv(
                 detail="Invalid data_type. Use: events, otp, sessions"
             )
         
-        # Convert to CSV format (simplified)
-        csv_data = []
+        # Serialize properly using csv.writer and neutralize formula injection
+        output = io.StringIO()
         if data:
-            # Headers
             headers = list(data[0].keys())
-            csv_data.append(",".join(headers))
-            
-            # Data rows
+            writer = csv.writer(output)
+            writer.writerow(headers)
             for item in data:
-                row = []
-                for header in headers:
-                    value = item.get(header, "")
-                    if isinstance(value, (dict, list)):
-                        value = str(value)
-                    row.append(str(value))
-                csv_data.append(",".join(row))
-        
-        csv_content = "\n".join(csv_data)
+                writer.writerow([_sanitize_csv_cell(item.get(h, "")) for h in headers])
+        csv_content = output.getvalue()
         
         return {
             "success": True,
@@ -382,7 +386,7 @@ async def get_advanced_analytics(
     """
     try:
         # Parse time range
-        now = datetime.utcnow()
+        now = _utc_now()
         if time_range == "7d":
             start_date = now - timedelta(days=7)
         elif time_range == "30d":
@@ -404,7 +408,7 @@ async def get_advanced_analytics(
             end_date=now
         )
 
-        return analytics_data
+        return {"success": True, "data": analytics_data, **analytics_data}
 
     except HTTPException:
         raise

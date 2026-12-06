@@ -104,13 +104,14 @@ async def get_audit_logs(
             filters=filters
         )
         
-        return {
+        payload = {
             "events": result["events"],
             "total": result["total"],
             "page": page,
             "per_page": per_page,
             "total_pages": (result["total"] + per_page - 1) // per_page
         }
+        return {"success": True, "data": payload, **payload}
         
     except HTTPException:
         raise
@@ -206,17 +207,21 @@ async def export_audit_logs(
             'Details'
         ])
         
-        # Write data
+        # Write data (neutralize CSV formula injection)
+        def _safe_cell(val: object) -> str:
+            text = str(val) if val is not None else ""
+            return f"'{text}" if text and text[0] in ("=", "+", "-", "@") else text
+
         for event in result["events"]:
             writer.writerow([
-                event.get("timestamp", ""),
-                event.get("event_type", ""),
-                event.get("username", ""),
-                event.get("ip_address", ""),
-                event.get("user_agent", ""),
-                event.get("severity", ""),
-                event.get("status", ""),
-                str(event.get("details", {}))
+                _safe_cell(event.get("timestamp", "")),
+                _safe_cell(event.get("event_type", "")),
+                _safe_cell(event.get("username", "")),
+                _safe_cell(event.get("ip_address", "")),
+                _safe_cell(event.get("user_agent", "")),
+                _safe_cell(event.get("severity", "")),
+                _safe_cell(event.get("status", "")),
+                _safe_cell(event.get("details", {}))
             ])
         
         # Create response

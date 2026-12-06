@@ -9,7 +9,7 @@ import asyncio
 import functools
 import logging
 from typing import Any, Callable, Dict, Optional, Union
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from contextlib import asynccontextmanager
@@ -45,7 +45,7 @@ class PerformanceMonitor:
         
         self.metrics[name].append({
             'duration': duration,
-            'timestamp': datetime.utcnow()
+            'timestamp': datetime.now(timezone.utc).replace(tzinfo=None)
         })
         
         # Keep only last 100 measurements
@@ -107,7 +107,7 @@ class AsyncLRUCache:
             'kwargs': sorted(kwargs.items())
         }
         key_str = json.dumps(key_data, sort_keys=True, default=str)
-        return hashlib.md5(key_str.encode()).hexdigest()
+        return hashlib.sha256(key_str.encode()).hexdigest()
     
     def _is_expired(self, item: Dict[str, Any]) -> bool:
         """Check if cache item is expired"""
@@ -212,7 +212,7 @@ def async_timed(func: Callable) -> Callable:
             # Record in performance monitor
             performance_monitor.metrics.setdefault(func.__name__, []).append({
                 'duration': duration,
-                'timestamp': datetime.utcnow()
+                'timestamp': datetime.now(timezone.utc).replace(tzinfo=None)
             })
     
     return wrapper

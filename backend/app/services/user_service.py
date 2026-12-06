@@ -5,7 +5,7 @@ Service xử lý các thao tác liên quan đến user.
 """
 
 from typing import Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from bson import ObjectId
 
@@ -13,6 +13,10 @@ from app.database import db
 from app.models.user import UserUpdate, UserInDB
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class UserService:
@@ -84,8 +88,8 @@ class UserService:
         """
         try:
             # Thêm timestamp
-            user_data["created_at"] = datetime.utcnow()
-            user_data["updated_at"] = datetime.utcnow()
+            user_data["created_at"] = _utc_now()
+            user_data["updated_at"] = _utc_now()
             
             result = self.collection.insert_one(user_data)
             
@@ -139,10 +143,10 @@ class UserService:
             
             result = self.collection.update_one(
                 {"_id": object_id},
-                {"$set": {"is_verified": True, "updated_at": datetime.utcnow()}}
+                {"$set": {"is_verified": True, "updated_at": _utc_now()}}
             )
             
-            success = result.modified_count > 0
+            success = result.matched_count > 0
             if success:
                 logger.info(f"Successfully verified user {user_id}")
             else:
@@ -169,10 +173,10 @@ class UserService:
             
             result = self.collection.update_one(
                 {"_id": object_id},
-                {"$set": {"last_login": datetime.utcnow(), "updated_at": datetime.utcnow()}}
+                {"$set": {"last_login": _utc_now(), "updated_at": _utc_now()}}
             )
             
-            success = result.modified_count > 0
+            success = result.matched_count > 0
             if success:
                 logger.info(f"Successfully updated last login for user {user_id}")
             else:
@@ -184,83 +188,48 @@ class UserService:
             logger.error(f"Error updating last login for user {user_id}: {e}")
             return False
     
-    def update_password(self, user_id: str, new_password: str) -> bool:
-        """
-        Cập nhật mật khẩu user
-        
-        Args:
-            user_id: ID của user
-            new_password: Mật khẩu mới (đã hash)
-            
-        Returns:
-            bool: True nếu thành công
-        """
-        try:
-            object_id = ObjectId(user_id)
-            
-            result = self.collection.update_one(
-                {"_id": object_id},
-                {"$set": {"hashed_password": new_password, "updated_at": datetime.utcnow()}}
-            )
-            
-            success = result.modified_count > 0
-            if success:
-                logger.info(f"Successfully updated password for user {user_id}")
-            else:
-                logger.warning(f"No user found with id {user_id}")
-            
-            return success
-            
-        except Exception as e:
-            logger.error(f"Error updating password for user {user_id}: {e}")
-            return False
-    
     def update_user(self, user_id: str, user_update: UserUpdate) -> bool:
         """
         Cập nhật thông tin user
-        
-        Args:
-            user_id: ID của user (string)
-            user_update: Thông tin cần cập nhật
-            
-        Returns:
-            bool: True nếu thành công
         """
         try:
-            # Convert string user_id to ObjectId
             try:
                 object_id = ObjectId(user_id)
             except Exception:
                 logger.error(f"Invalid user_id format: {user_id}")
                 return False
-            
-            update_data = {}
-            
-            # Only update non-None values
+
+            update_data: Dict[str, Any] = {}
             if user_update.username is not None:
                 update_data["username"] = user_update.username
-            
+            if user_update.email is not None:
+                update_data["email"] = str(user_update.email)
+            if user_update.full_name is not None:
+                update_data["full_name"] = user_update.full_name
+            if user_update.twofa_enabled is not None:
+                update_data["twofa_enabled"] = user_update.twofa_enabled
+            if user_update.is_active is not None:
+                update_data["is_active"] = user_update.is_active
+
             if not update_data:
                 logger.info(f"No fields to update for user {user_id}")
-                return True  # Nothing to update, but not an error
-            
-            # Add updated timestamp
-            update_data["updated_at"] = datetime.utcnow()
-            
-            # Use ObjectId for MongoDB query
+                return self.collection.find_one({"_id": object_id}) is not None
+
+            update_data["updated_at"] = _utc_now()
+
             result = self.collection.update_one(
                 {"_id": object_id},
                 {"$set": update_data}
             )
-            
-            success = result.modified_count > 0
+
+            success = result.matched_count > 0
             if success:
                 logger.info(f"Successfully updated user {user_id}")
             else:
-                logger.warning(f"No user found with id {user_id} or no changes made")
-            
+                logger.warning(f"No user found with id {user_id}")
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error updating user {user_id}: {e}")
             return False
@@ -363,12 +332,12 @@ class UserService:
                 {
                     "$set": {
                         "settings": settings,
-                        "updated_at": datetime.utcnow()
+                        "updated_at": _utc_now()
                     }
                 }
             )
 
-            success = result.modified_count > 0
+            success = result.matched_count > 0
             if success:
                 logger.info(f"Successfully updated settings for user {user_id}")
             else:
@@ -405,12 +374,12 @@ class UserService:
                 {
                     "$set": {
                         "hashed_password": hashed_password,
-                        "updated_at": datetime.utcnow()
+                        "updated_at": _utc_now()
                     }
                 }
             )
 
-            success = result.modified_count > 0
+            success = result.matched_count > 0
             if success:
                 logger.info(f"Successfully updated password for user {user_id}")
             else:

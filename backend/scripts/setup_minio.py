@@ -5,6 +5,7 @@ MinIO Setup Script
 Initialize MinIO buckets and policies for file storage.
 """
 
+import io
 import logging
 from minio import Minio
 from minio.error import S3Error
@@ -172,7 +173,7 @@ def create_test_objects(client):
         client.put_object(
             settings.MINIO_BUCKET_NAME,
             "test/setup-test.txt",
-            data=test_content,
+            data=io.BytesIO(test_content),
             length=len(test_content),
             content_type="text/plain"
         )
