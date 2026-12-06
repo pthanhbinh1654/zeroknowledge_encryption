@@ -1,19 +1,13 @@
-version: '3.8'
-
 # =============================================================================
-# Zero-Knowledge File Encryption System
-# Docker Compose - Development & Production
+# Zero-Knowledge Post-Quantum File Encryption Studio & Self-Hosted Vault
 #
-# Usage:
-#   1. cp .env.example .env  (then edit .env with your values)
-#   2. docker compose up -d
+# Quick Start (Lightweight 2-container stack — SQLite + Local Encrypted Blobs):
+#   1. cp .env.example .env
+#   2. docker compose up -d --build
 #   3. Open http://localhost:3000
 #
-# Service URLs:
-#   Frontend:       http://localhost:3000
-#   Backend API:    http://localhost:8000
-#   API Docs:       http://localhost:8000/docs
-#   MinIO Console:  http://localhost:9001
+# Optional Full S3/MongoDB Stack:
+#   DATABASE_BACKEND=mongodb STORAGE_BACKEND=minio docker compose --profile full-s3 up -d --build
 # =============================================================================
 
 services:
@@ -22,12 +16,13 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # Empty VITE_API_URL routes API traffic cleanly through Nginx's /api/ proxy
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_HCAPTCHA_SITE_KEY: ${HCAPTCHA_SITE_KEY:-}
+        VITE_APP_NAME: ${VITE_APP_NAME:-ZK-PQC Studio}
     ports:
-      - "3000:80"
-    environment:
-      - VITE_API_URL=http://localhost:8000
-      - VITE_HCAPTCHA_SITE_KEY=${HCAPTCHA_SITE_KEY:-}
-      - VITE_APP_NAME=Zero Knowledge Encryption
+      - "${FRONTEND_PORT:-3000}:80"
     depends_on:
       backend:
         condition: service_healthy
@@ -35,48 +30,47 @@ services:
       - app-network
     restart: unless-stopped
 
-  # ─── Backend (FastAPI + Python) ───────────────────────────────────────────────
+  # ─── Backend (FastAPI + Embedded SQLite / Optional MongoDB & MinIO) ──────────
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      # Database
-      - DATABASE_URL=mongodb://mongodb:27017
+      - DATABASE_BACKEND=${DATABASE_BACKEND:-sqlite}
+      - SQLITE_DB_PATH=/app/data/vault.db
+      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
+      - LOCAL_STORAGE_PATH=/app/data/blobs
+      - DATABASE_URL=mongodb://${MONGO_ROOT_USERNAME:-admin}:${MONGO_ROOT_PASSWORD:-changeme}@mongodb:27017/${DATABASE_NAME:-zero_knowledge_encryption}?authSource=admin
       - DATABASE_NAME=${DATABASE_NAME:-zero_knowledge_encryption}
-      # MinIO
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-encrypted-files}
       - MINIO_USE_SSL=false
-      # CORS - allow frontend
-      - ALLOWED_ORIGINS=["http://localhost:3000","http://localhost:5173"]
-      # App
-      - ENVIRONMENT=${ENVIRONMENT:-production}
-      - DEBUG=false
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-["http://localhost:3000","http://localhost:5173"]}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DEBUG=${DEBUG:-false}
+    volumes:
+      - vault_data:/app/data
     networks:
       - app-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      start_period: 15s
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
       retries: 3
 
-  # ─── MongoDB ──────────────────────────────────────────────────────────────────
+  # ─── Optional MongoDB (activate with: docker compose --profile full-s3 up -d)
   mongodb:
     image: mongo:6.0
+    profiles: ["full-s3"]
     ports:
       - "27017:27017"
     environment:
@@ -97,12 +91,13 @@ services:
       start_period: 20s
       retries: 3
 
-  # ─── MinIO (S3-compatible Object Storage) ────────────────────────────────────
+  # ─── Optional MinIO S3 Storage (activate with: --profile full-s3) ────────────
   minio:
     image: minio/minio:latest
+    profiles: ["full-s3"]
     ports:
-      - "9000:9000"   # API
-      - "9001:9001"   # Console UI
+      - "9000:9000"
+      - "9001:9001"
     environment:
       - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:-minioadmin}
       - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:-minioadmin}
@@ -119,10 +114,9 @@ services:
       start_period: 10s
       retries: 3
 
-# =============================================================================
-# Volumes
-# =============================================================================
 volumes:
+  vault_data:
+    driver: local
   mongodb_data:
     driver: local
   mongodb_config:
@@ -130,9 +124,6 @@ volumes:
   minio_data:
     driver: local
 
-# =============================================================================
-# Networks
-# =============================================================================
 networks:
   app-network:
     driver: bridge

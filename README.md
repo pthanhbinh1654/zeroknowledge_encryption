@@ -1,331 +1,138 @@
-# 🔐 Zero-Knowledge File Encryption System
+# 🔐 ZK-PQC Studio — Zero-Knowledge Post-Quantum File Encryption
 
-> End-to-end encrypted file storage with **post-quantum cryptography**. Encryption, decryption, and digital signing are performed **100% in the browser** — the server never sees plaintext data or private keys.
+> **100% browser-side file & folder encryption, `.zkenc` header inspection, and detached digital signing using NIST Post-Quantum standards (`ML-KEM-1024` FIPS 203 & `ML-DSA-65/87` FIPS 204).** Use immediately with **zero login and zero backend**, or self-host an optional lightweight encrypted vault in one Docker command.
 
-🇻🇳 [Tiếng Việt](./README-vi.md)
+🇻🇳 [Tiếng Việt](./README-vi.md) · 📘 [Crypto Spec (`.zkenc` v1)](./docs/CRYPTO_SPEC.md) · 🏗️ [Architecture](./docs/ARCHITECTURE.md) · 🚀 [Self-Hosting](./docs/SELF_HOSTING.md)
 
-[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&style=flat-square)](docker-compose.yml)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.116.1-009688?logo=fastapi&style=flat-square)](backend/)
-[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&style=flat-square)](frontend/)
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&style=flat-square)](backend/)
+[![CI](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml/badge.svg)](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml)
+[![NIST FIPS 203/204](https://img.shields.io/badge/PQC-ML--KEM--1024%20%2B%20ML--DSA--65%2F87-0ea5e9?style=flat-square)](docs/CRYPTO_SPEC.md)
+[![Zero-Knowledge](https://img.shields.io/badge/Zero--Knowledge-100%25%20Client--Side-10b981?style=flat-square)](docs/CRYPTO_SPEC.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
----
-
-## Table of Contents
-1. [Why This Exists](#1-why-this-exists)
-2. [System Architecture](#2-system-architecture)
-3. [Encryption Flows](#3-encryption-flows)
-4. [Key Features](#4-key-features)
-5. [Tech Stack](#5-tech-stack)
-6. [Quick Start](#6-quick-start)
-7. [Project Structure](#7-project-structure)
-8. [Testing](#8-testing)
+![ZK-PQC Studio Demo](./docs/demo.gif)
 
 ---
 
-## 1. Why This Exists
+## 10-Second Pitch
 
-**Problem:** Mainstream cloud storage (Google Drive, Dropbox, S3) encrypts your files using *their* keys. If their systems are breached or subpoenaed, your data is exposed. Worse, all current public-key cryptography (RSA, ECC, Diffie-Hellman) will be breakable by quantum computers via Shor's algorithm — a well-funded adversary can record ciphertext today and decrypt it later ("Harvest Now, Decrypt Later").
+**Use ZK-PQC Studio when you want:**
+- **Zero-install browser encryption & signing** with real NIST Post-Quantum primitives (`ML-KEM-1024` + `ML-DSA-65/87`) — open the page, drop a file, download a self-describing `.zkenc` v1 container in seconds with **no account required**.
+- **Interactive Post-Quantum learning & live benchmarking** comparing `X25519` vs `ML-KEM-1024` and `Ed25519` vs `ML-DSA-65/87` directly on your own CPU.
+- **An optional lightweight Self-Hosted Zero-Knowledge Vault** (`2` containers: Nginx + FastAPI/SQLite/local encrypted blobs; MongoDB + MinIO optional via `--profile full-s3`).
 
-**Solution in two principles:**
+**Use an alternative instead when you need:**
+- **Multi-GB streaming encryption with ~64 MB RAM in the browser** → use [**Hat.sh**](https://github.com/sh-dv/hat.sh) (classical XChaCha20-Poly1305/X25519 streaming).
+- **Battle-tested CLI pipelines & C2SP interoperability** → use [**age**](https://github.com/FiloSottile/age) (`age-keygen -pq` supports hybrid ML-KEM-768 on the CLI).
+- **Transparent desktop/mobile drive mounting over Dropbox/Google Drive** → use [**Cryptomator**](https://github.com/cryptomator/cryptomator).
 
-| Principle | What it means |
-|---|---|
-| **Zero-Knowledge** | Encryption keys derive from your password (Argon2id, client-side). Keys never leave your device. |
-| **Post-Quantum Ready** | Key exchange uses **Kyber1024 + X25519** (hybrid). Signatures use **Dilithium3 + Ed25519** (hybrid). Both are NIST PQC standards. |
-
----
-
-## 2. System Architecture
-
-The architecture enforces a hard boundary: **all sensitive operations happen in the browser, never on the server**.
-
-```mermaid
-graph TB
-    subgraph Client["🖥️ Client — Browser (Secure Zone)"]
-        direction TB
-        PW[/"User Password"/] --> KDF["Argon2id KDF\n(WebAssembly)"]
-        KDF --> KEK["Key Encrypting Key (KEK)\n[never leaves RAM]"]
-        FILE[/"Plaintext File"/] --> ENC["AES-256-GCM / ChaCha20-Poly1305\n+ Kyber1024 Key Encapsulation"]
-        KEK --> ENC
-        ENC --> SIG["Dilithium3 / Ed25519\nDigital Signature"]
-        SIG --> OUT["Ciphertext + Encrypted DEK\n+ Signature + Salt/IV"]
-    end
-
-    subgraph Transport["🔒 HTTPS Transport"]
-        OUT -->|"Encrypted payload only"| API
-    end
-
-    subgraph Server["🗄️ Server — Docker (Blind Storage)"]
-        direction TB
-        API["FastAPI Gateway\n(JWT + hCaptcha validation)"]
-        API --> MINIO["MinIO S3\nCiphertext chunks"]
-        API --> MONGO["MongoDB 6.0\nSalt · IV · Encrypted DEK\nSignature · Metadata"]
-    end
-
-    style Client fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
-    style Server fill:#fbe9e7,stroke:#bf360c,stroke-width:2px
-    style Transport fill:#f1f8e9,stroke:#558b2f,stroke-width:1px
-```
-
-**What the server stores vs. what it cannot access:**
-
-| Stored on Server | Never on Server |
-|---|---|
-| Ciphertext (binary blob) | Plaintext file |
-| Salt, IV, algorithm identifiers | Decryption key |
-| Encrypted DEK | User password |
-| Digital signature | Argon2id-derived KEK |
+**Honest limitations:**
+- Originated as an academic research project and has **not** undergone an independent third-party cryptographic audit.
+- Files larger than ~500 MB currently assemble chunks in browser RAM before download (Web Worker + File System Access API streaming is on the roadmap).
 
 ---
 
-## 3. Encryption Flows
+## Comparison with Similar Tools
 
-### Upload — Encrypt & Store
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Browser as Browser (React/TS)
-    participant API as FastAPI (Port 8000)
-    participant MinIO as MinIO S3 (Port 9000)
-    participant DB as MongoDB (Port 27017)
-
-    User->>Browser: Select file + enter password
-    Note over Browser: Generate random Salt (16 bytes) + IV (12 bytes)
-    Note over Browser: Derive KEK via Argon2id(password, salt)
-    Note over Browser: Generate random DEK (256-bit)
-    Note over Browser: Encrypt file: AES-256-GCM(DEK) or ChaCha20-Poly1305(DEK)
-    Note over Browser: Encrypt DEK with KEK
-    Note over Browser: Sign ciphertext: Dilithium3 + Ed25519 (hybrid)
-    Browser->>API: POST /api/encrypted/upload {ciphertext, salt, iv, enc_dek, sig}
-    API->>API: Validate JWT session token
-    API->>MinIO: Stream ciphertext chunks to bucket
-    API->>DB: Save metadata {salt, iv, enc_dek, signature, file_id}
-    API-->>Browser: 200 OK — file_id
-    Browser-->>User: Upload complete ✓
-```
-
-### Download — Retrieve & Decrypt
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Browser as Browser (React/TS)
-    participant API as FastAPI (Port 8000)
-    participant MinIO as MinIO S3 (Port 9000)
-    participant DB as MongoDB (Port 27017)
-
-    User->>Browser: Request file + enter password
-    Browser->>API: GET /api/encrypted/download/{file_id}
-    API->>DB: Fetch metadata {salt, iv, enc_dek, signature}
-    API->>MinIO: Fetch ciphertext chunks
-    API-->>Browser: Ciphertext + metadata
-    Note over Browser: Verify Dilithium3 + Ed25519 signature
-    Note over Browser: Derive KEK via Argon2id(password, salt from metadata)
-    Note over Browser: Decrypt DEK using KEK
-    Note over Browser: Decrypt ciphertext using DEK + IV
-    Browser-->>User: Trigger browser download (plaintext file)
-```
+| Tool | Runs In | Symmetric / KDF | Post-Quantum (NIST) | Detached Signatures | Self-Hosted Vault |
+|---|---|---|---|---|---|
+| **ZK-PQC Studio (this repo)** | **Browser (Zero-Backend) + Optional Vault** | `AES-256-GCM`, `XChaCha20-Poly1305`, `Argon2id` | **ML-KEM-1024 (FIPS 203)** + **ML-DSA-65/87 (FIPS 204)** | **Yes** (`ML-DSA-65/87`, `Ed25519`) | **Optional** (2-container SQLite or `--profile full-s3`) |
+| **Hat.sh** (`sh-dv/hat.sh`) | Browser (Static) | `XChaCha20-Poly1305`, `Argon2id`, `X25519` | No | No | No |
+| **age** (`FiloSottile/age`) | CLI | `ChaCha20-Poly1305`, `scrypt` | Hybrid `ML-KEM-768` (HPKE) | No | No |
+| **Cryptomator** | Desktop / Mobile App | `AES-256-GCM/SIV` | Roadmap in Cryptomator Hub (X-Wing/ML-KEM) | No | Syncs via 3rd-party clouds |
+| **Send** (`timvisee/send`) | Browser (Ephemeral) | `AES-GCM` | No | No | Temporary links only |
 
 ---
 
-## 4. Key Features
+## Quick Start
 
-### Large File Support (Chunked Streaming)
-Files over **50 MB** are automatically split into **1 MB – 10 MB chunks**. Each chunk is encrypted independently and streamed to the backend, preventing browser memory overload.
-
-### Folder Encryption
-Drag and drop an entire folder. The browser compresses it into a ZIP, encrypts the archive, and restores the full directory tree on decryption.
-
-### Multi-Factor Authentication (2FA)
-- Email-based OTP on every login
-- Account lockout after **5 consecutive failed attempts**
-- Mandatory **hCaptcha** challenge on suspicious requests
-
-### Offline Portable Packages
-Export any encrypted file as a `.encrypted` bundle (ciphertext + metadata). The bundle can be decrypted locally without a server connection.
-
----
-
-## 5. Tech Stack
-
-### Services (Docker Compose)
-
-| Service | Image / Stack | Port |
-|---|---|---|
-| Frontend | React 18 + TypeScript + Vite → Nginx | `3000` |
-| Backend API | FastAPI 0.116.1 + Python 3.11 (async) | `8000` |
-| Object Storage | MinIO (S3-compatible) | `9000` API · `9001` UI |
-| Database | MongoDB 6.0 | `27017` |
-
-### Client-Side Cryptography
-
-| Library | Role |
-|---|---|
-| `Web Crypto API` (native) | AES-256-GCM symmetric encryption (hardware-accelerated) |
-| `argon2-browser` (WASM) | Argon2id password-based key derivation |
-| `@noble/post-quantum` | Kyber1024 (KEM) + Dilithium3 (signature) — NIST PQC |
-| `libsodium-wrappers` | X25519 (ECDH) + Ed25519 (signature) + ChaCha20-Poly1305 |
-| `@noble/ciphers` | Additional symmetric cipher implementations |
-
-### Backend Libraries
-
-| Library | Role |
-|---|---|
-| `liboqs-python 0.14.0` | Open Quantum Safe — server-side PQC operations |
-| `argon2-cffi 25.1.0` | Password hashing (user account security) |
-| `pydantic v2` | Data validation and environment config |
-| `python-jose` | JWT token generation and verification |
-| `minio 7.2.0` | MinIO S3 SDK |
-| `pyotp` | TOTP/HOTP OTP generation |
-| `aiosmtplib` | Async email delivery (OTP) |
-
----
-
-## 6. Quick Start
-
-**Prerequisites:** Docker and Docker Compose installed.
-
-### Step 1 — Clone
+### Option 1 — Zero-Backend Local Studio (10 seconds, no Docker, no login)
 
 ```bash
-git clone https://github.com/<your-username>/zero-knowledge-pqc-file-encryption.git
-cd zero-knowledge-pqc-file-encryption
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+cd zeroknowledge_encryption/frontend
+npm ci
+npm run dev
 ```
 
-### Step 2 — Configure environment
+Open **http://localhost:5173** and start encrypting, inspecting `.zkenc` files, signing with `ML-DSA-65/87`, and running live PQC benchmarks immediately.
+
+### Option 2 — Lightweight Self-Hosted Vault (2 containers: Nginx + FastAPI/SQLite)
 
 ```bash
-cp .env.example .env
-```
-
-Edit `.env` and set:
-
-| Variable | Description |
-|---|---|
-| `SECRET_KEY` | JWT signing secret — generate with `python -c "import secrets; print(secrets.token_hex(32))"` |
-| `MONGO_ROOT_PASSWORD` | MongoDB root password |
-| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | MinIO credentials |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | SMTP account for OTP emails (e.g. Gmail App Password) |
-
-### Step 3 — Start
-
-```bash
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+cd zeroknowledge_encryption
 docker compose up -d --build
 ```
 
-Containers start in ~1–2 minutes (first run pulls images and builds). Monitor with:
+Open **http://localhost:3000** (API docs: **http://localhost:8000/docs**, health: **http://localhost:8000/health**). Uses embedded SQLite (WAL) + local encrypted blob storage — no MongoDB or MinIO setup required.
+
+### Option 3 — Full S3 / MongoDB Stack (`--profile full-s3`)
 
 ```bash
-docker compose ps          # check health status
-docker compose logs -f     # stream all logs
+cp .env.example .env
+make up-s3
+# Or without make:
+DATABASE_BACKEND=mongodb STORAGE_BACKEND=minio docker compose --profile full-s3 up -d --build
 ```
 
-### Step 4 — Open
-
-| Service | URL |
-|---|---|
-| Web App | http://localhost:3000 |
-| API Docs (Swagger) | http://localhost:8000/docs |
-| MinIO Console | http://localhost:9001 |
-
-### Teardown
-
-```bash
-docker compose down          # stop, keep data volumes
-docker compose down -v       # stop + delete all volumes (full reset)
-```
+See [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md) for production hardening (`SECRET_KEY` fail-fast check, HTTPS, optional SMTP/hCaptcha).
 
 ---
 
-## 7. Project Structure
+## Architecture & `.zkenc` v1 Container
 
+All sensitive operations happen strictly in the browser — plaintext, passwords, DEKs, and private keys never touch the server.
+
+```mermaid
+graph TB
+    subgraph Browser["🖥️ Browser (Zero-Knowledge Zone — Works Offline)"]
+        IN[/"File or Folder"/] --> ENC["AES-256-GCM / XChaCha20-Poly1305\n(Argon2id OR ML-KEM-1024 / X25519 Wrap)"]
+        ENC --> SIG["Optional Detached Signature\nML-DSA-65 / ML-DSA-87 / Ed25519"]
+        SIG --> PKG[".zkenc v1 Binary Container\nMagic 'ZKENC' + Version + JSON Header + Ciphertext"]
+    end
+
+    PKG -->|"Local Download (0 server)"| DISK["Local Disk / USB / Cloud Drive"]
+    PKG -.->|"Optional Vault Upload (Ciphertext Only)"| API["FastAPI Vault\n(JWT · Rate Limit · Lockout)"]
+    API -.-> STORE["SQLite WAL + Local Blobs\n(or --profile full-s3: MongoDB + MinIO)"]
 ```
-.
-├── backend/                        # FastAPI application (Python 3.11)
-│   ├── main.py                     # CORS configuration + router registration
-│   ├── requirements.txt            # Python dependencies (50 packages)
-│   ├── Dockerfile                  # Multi-stage build, python:3.11-slim
-│   └── app/
-│       ├── api/                    # HTTP route handlers (9 modules)
-│       │   ├── auth.py             # Register · login · OTP · password reset
-│       │   ├── encrypted_file.py   # Upload · download · delete · list files
-│       │   ├── crypto.py           # Server-side PQC key operations
-│       │   ├── security.py         # Audit log · device fingerprinting
-│       │   ├── analytics.py        # Per-user encryption usage analytics
-│       │   ├── dashboard.py        # Admin dashboard metrics
-│       │   ├── activity.py         # Activity feed
-│       │   └── user.py             # User profile management
-│       ├── core/
-│       │   ├── config.py           # Pydantic settings (env validation)
-│       │   ├── security.py         # JWT creation · Argon2id password hashing
-│       │   └── minio_client.py     # MinIO S3 client + health checks
-│       ├── services/               # Business logic layer
-│       │   ├── encrypted_file_service.py  # Chunked file streaming
-│       │   ├── email_service.py    # OTP email composition + delivery
-│       │   └── otp_service.py      # OTP generation · storage · validation
-│       └── database.py             # MongoDB async connection setup
-│
-├── frontend/                       # React 18 + TypeScript (Vite)
-│   ├── src/
-│   │   ├── crypto/                 # ⭐ Client-side crypto core
-│   │   │   ├── zero_knowledge.ts   # AES-256-GCM · Argon2id key derivation
-│   │   │   ├── advanced_features.ts # Kyber1024 · Dilithium3 · Ed25519
-│   │   │   └── chunked_encryption.ts # Chunk splitting + streaming logic
-│   │   ├── pages/                  # Feature screens (15 pages)
-│   │   ├── components/             # Reusable UI components (30 components)
-│   │   ├── services/               # Axios API wrappers (6 modules)
-│   │   └── __tests__/              # Cryptographic unit tests
-│   ├── Dockerfile                  # Vite build → production Nginx image
-│   └── nginx.conf                  # Reverse proxy + security headers
-│
-├── docs/
-│   ├── API_DOCUMENTATION.md        # Full API endpoint reference
-│   ├── SECURITY_GUIDE.md           # Threat model + cryptographic design
-│   └── SYSTEM-OVERVIEW.md          # Architecture overview
-│
-├── scripts/
-│   ├── deploy.sh                   # Automated deployment script
-│   └── mongo-init.js               # MongoDB index initialization
-│
-├── docker-compose.yml              # 4-service orchestration
-└── .env.example                    # Environment variable template
-```
+
+**Wire Sizes of Post-Quantum Primitives (verified by automated tests & live in-browser benchmark):**
+
+| Primitive | Standard | Public Key | Private Key | Ciphertext / Wrapped DEK / Signature |
+|---|---|---|---|---|
+| `X25519` (Classical KEM Wrap) | RFC 7748 + AES-256-GCM | `32 B` | `32 B` | `92 B` wrapped DEK |
+| `ML-KEM-1024` (`Kyber1024`) | **NIST FIPS 203** + AES-256-GCM | `1,568 B` | `3,168 B` | `1,628 B` wrapped DEK |
+| `Ed25519` (Classical Sign) | RFC 8032 | `32 B` | `32 B` | `64 B` signature |
+| `ML-DSA-65` (`Dilithium3`) | **NIST FIPS 204** | `1,952 B` | `4,032 B` | `3,309 B` signature |
+| `ML-DSA-87` (`Dilithium5`) | **NIST FIPS 204** | `2,592 B` | `4,896 B` | `4,627 B` signature |
+
+Full wire layout & threat model: [docs/CRYPTO_SPEC.md](./docs/CRYPTO_SPEC.md).
 
 ---
 
-## 8. Testing
+## Testing & Verification
 
-### Frontend — Cryptographic Unit Tests
-
-Tests live in `frontend/src/__tests__/` and verify algorithm correctness and data integrity without network calls:
+All suites run cleanly out of the box without external databases:
 
 ```bash
+# Frontend: ESLint (zero warnings) + Vitest (12 suites, 76 tests) + Build + Real Chrome E2E
 cd frontend
-npm install
+npm ci
+npx eslint . --max-warnings=0
 npm run test:run
-```
+npm run build
+npm run test:e2e
 
-### Backend — API Integration Tests
-
-```bash
+# Backend: Python 3.11+ Syntax check + Pytest (14 tests incl. real SQLite/LocalBlob & 429 rate-limit)
 cd backend
 python -m venv .venv
-# Linux/macOS:
-source .venv/bin/activate
-# Windows:
-.venv\Scripts\activate
-
+source .venv/bin/activate   # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 pytest -v
 ```
 
 ---
 
-## 🛡️ Security Notice
+## Contributing & License
 
-This is an **academic research project** (university thesis / capstone). The cryptographic design follows established standards (NIST FIPS 203/204, RFC 9106 for Argon2). **Do not deploy this in a production environment handling sensitive user data without a professional security audit and penetration test.**
+Contributions and security reviews are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md). Released under the [MIT License](./LICENSE).
