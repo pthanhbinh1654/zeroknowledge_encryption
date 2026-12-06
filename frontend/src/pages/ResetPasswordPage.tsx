@@ -28,6 +28,9 @@ const ResetPasswordPage: React.FC = () => {
   const [isOtpVerified, setIsOtpVerified] = useState(false);
   const [resetToken, setResetToken] = useState<string>('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [devOtp, setDevOtp] = useState<string | null>(
+    (location.state as any)?.developmentOtp || null
+  );
 
   // Lấy email từ navigation state
   useEffect(() => {
@@ -66,10 +69,13 @@ const ResetPasswordPage: React.FC = () => {
   // Gửi lại OTP
   const handleResendOTP = async () => {
     try {
-      await ApiClient.post('/auth/request-password-reset', {
+      const resendRes = await ApiClient.post<{ development_otp?: string | null }>('/auth/request-password-reset', {
         email: email,
         purpose: 'password_reset'
       });
+      if (resendRes.development_otp) {
+        setDevOtp(resendRes.development_otp);
+      }
 
       setCountdown(60);
       setCanResend(false);
@@ -205,6 +211,20 @@ const ResetPasswordPage: React.FC = () => {
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8">
           {!isOtpVerified ? (
             <div className="space-y-6">
+              {devOtp && (
+                <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                  <span>
+                    Chế độ cục bộ (0 SMTP) · Mã OTP: <strong className="font-mono text-sm">{devOtp}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtp(devOtp.slice(0, 6).split(''))}
+                    className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
+                  >
+                    Điền nhanh
+                  </button>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                   Email

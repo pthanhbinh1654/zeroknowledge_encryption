@@ -314,11 +314,26 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await firstNotifToggle.click();
     await expect(firstNotifToggle).not.toHaveAttribute('class', classBefore);
 
-    // Logout and login back with the NEW password
+    // Logout and test Forgot Password -> Dev OTP -> Reset Password -> Login with reset password!
     await page.getByTitle(/Sign out|Đăng xuất/i).click();
-    await page.goto('/login');
+    await page.goto('/forgot-password');
     await page.locator('#email').fill(email);
-    await page.locator('#password').fill(updatedPass);
+    await page.getByRole('button', { name: 'Gửi mã OTP' }).click();
+    await page.getByRole('button', { name: 'Tiếp tục đặt lại mật khẩu' }).click();
+    await expect(page).toHaveURL(/\/reset-password/);
+    await page.getByRole('button', { name: 'Điền nhanh' }).click();
+    await page.getByRole('button', { name: /Xác thực OTP/i }).click();
+
+    const finalPass = 'AuditResetFinal!2028';
+    const resetPwInputs = page.locator('form input[type="password"]');
+    await resetPwInputs.nth(0).fill(finalPass);
+    await resetPwInputs.nth(1).fill(finalPass);
+    await page.getByRole('button', { name: /Đặt lại mật khẩu/i }).click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+
+    // Login back with the RESET password
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(finalPass);
     await page.getByRole('button', { name: 'Đăng nhập' }).click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
 

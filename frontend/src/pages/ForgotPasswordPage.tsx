@@ -17,6 +17,7 @@ const ForgotPasswordPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [devOtp, setDevOtp] = useState<string | null>(null);
 
   // Xử lý thay đổi input
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -49,7 +50,10 @@ const ForgotPasswordPage: React.FC = () => {
 
       // Gửi yêu cầu reset password
 
-      const response = await ApiClient.post('/auth/request-password-reset', {
+      const response = await ApiClient.post<{
+        success?: boolean;
+        development_otp?: string | null;
+      }>('/auth/request-password-reset', {
         email: email.trim(),
         purpose: 'password_reset'
       });
@@ -57,6 +61,7 @@ const ForgotPasswordPage: React.FC = () => {
       // Reset password response
 
       if (response.success) {
+        setDevOtp(response.development_otp || null);
         setIsSuccess(true);
         toast.success('OTP đã được gửi! Vui lòng kiểm tra email.');
       } else {
@@ -99,7 +104,7 @@ const ForgotPasswordPage: React.FC = () => {
   // Chuyển đến trang reset password
   const handleContinueToReset = () => {
     navigate('/reset-password', { 
-      state: { email: email },
+      state: { email: email, developmentOtp: devOtp },
       replace: true 
     });
   };
