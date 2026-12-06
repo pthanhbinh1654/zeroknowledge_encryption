@@ -122,12 +122,12 @@ All suites run cleanly out of the box with zero external databases:
 cd backend
 pytest -v
 
-# Frontend: ESLint (0 warnings) + Vitest (13 suites, 79 tests) + Production Build + 6 Full-Stack Chrome E2E Tests
+# Frontend: ESLint (0 warnings) + Vitest (13 suites, 79 tests) + Production Build + 9 Full-Stack Chrome E2E Tests
 cd frontend
 npx eslint . --max-warnings=0
 npm run test:run
 npm run build
-npm run test:e2e   # Auto-starts temp SQLite FastAPI + Vite preview; tests file:// .locked.html, /s/:id burn & /r/:id ML-KEM-1024!
+npm run test:e2e   # Auto-starts temp SQLite FastAPI + Vite preview; covers file:// .locked.html, /s/:id burn, /r/:id ML-KEM-1024, Crypto Lab & Vault/Auth/Settings!
 ```
 
 ---

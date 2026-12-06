@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
@@ -33,14 +33,19 @@ interface DropMeta {
 
 const OpenDropPage: React.FC = () => {
   const { dropId } = useParams<{ dropId: string }>();
+  const location = useLocation();
   const { t } = useLanguage();
 
-  const [urlKey] = useState(() => window.location.hash.replace(/^#/, '').trim());
+  const urlKey = location.hash.replace(/^#/, '').trim();
   const [meta, setMeta] = useState<DropMeta | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [isUnlocking, setIsUnlocking] = useState(false);
 
+  const [claimedDrop, setClaimedDrop] = useState<{
+    ciphertext: Uint8Array;
+    isBurned: boolean;
+  } | null>(null);
   const [revealedText, setRevealedText] = useState<string | null>(null);
   const [downloadedBytes, setDownloadedBytes] = useState<Uint8Array | null>(null);
   const [burnedNow, setBurnedNow] = useState(false);
@@ -98,13 +103,23 @@ const OpenDropPage: React.FC = () => {
 
     setIsUnlocking(true);
     try {
-      const res = await apiClient.post<ArrayBuffer>(
-        `/handoff/drops/${dropId}/claim`,
-        undefined,
-        { responseType: 'arraybuffer' }
-      );
-      const ciphertext = new Uint8Array(res.data);
-      const isBurned = String(res.headers?.['x-drop-burned']).toLowerCase() === 'true';
+      let ciphertext: Uint8Array;
+      let isBurned: boolean;
+
+      if (claimedDrop) {
+        ciphertext = claimedDrop.ciphertext;
+        isBurned = claimedDrop.isBurned;
+      } else {
+        const res = await apiClient.post<ArrayBuffer>(
+          `/handoff/drops/${dropId}/claim`,
+          undefined,
+          { responseType: 'arraybuffer' }
+        );
+        ciphertext = new Uint8Array(res.data);
+        isBurned = String(res.headers?.['x-drop-burned']).toLowerCase() === 'true';
+        // Cache claimed ciphertext in memory so retrying a mistyped PIN still succeeds
+        setClaimedDrop({ ciphertext, isBurned });
+      }
 
       const decrypted = await decryptFromDrop(
         ciphertext,

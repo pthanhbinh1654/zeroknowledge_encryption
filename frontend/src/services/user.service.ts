@@ -174,8 +174,8 @@ export class UserService {
   static async updateProfile(data: { username?: string; full_name?: string; email?: string }): Promise<boolean> {
     return this.tryApiCall(
       async () => {
-        const response = await ApiClient.put<{ success?: boolean }>('/user/me', data);
-        return Boolean(response.success);
+        const response = await ApiClient.put<{ success?: boolean; message?: string }>('/user/me', data);
+        return Boolean(response.success ?? response.message);
       },
       async () => {
         // Mock delay

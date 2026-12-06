@@ -20,6 +20,7 @@ import { format, formatDistance } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
 import { FileService } from '../services/file.service';
+import { apiClient } from '../lib/api';
 import SessionFileManager, { SessionFile } from '../utils/sessionFileManager';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
@@ -275,12 +276,22 @@ const FilesPage: React.FC = () => {
     }
   };
 
-  const handleDownloadEncryptedFile = (fileId: string) => {
+  const handleDownloadEncryptedFile = async (fileId: string) => {
     try {
-      SessionFileManager.downloadFile(fileId);
+      const target = files.find((f) => f.id === fileId);
+      if (target && target.encryptedData && target.encryptedData.byteLength > 0) {
+        await SessionFileManager.downloadFile(fileId);
+      } else {
+        const res = await apiClient.get<ArrayBuffer>(`/encrypted/download/${fileId}`, {
+          responseType: 'arraybuffer',
+        });
+        const bytes = new Uint8Array(res.data);
+        const filename = `${target?.filename || 'encrypted_file'}.enc`;
+        FileService.downloadFile(bytes, filename);
+      }
       toast.success('File đã được tải xuống');
     } catch (error: any) {
-      toast.error(`Lỗi tải file: ${error.message}`);
+      toast.error(`Lỗi tải file: ${error.response?.data?.detail || error.message}`);
     }
   };
 
@@ -288,15 +299,19 @@ const FilesPage: React.FC = () => {
     if (!confirm('Bạn có chắc chắn muốn xóa file này?')) return;
 
     try {
-      const success = SessionFileManager.removeFile(fileId);
-      if (success) {
-        toast.success('File đã được xóa thành công');
-        fetchFiles(currentPage, searchQuery, selectedAlgorithm);
-      } else {
-        toast.error('Không thể xóa file');
+      try {
+        await FileService.deleteEncryptedFile(fileId);
+      } catch (apiErr: any) {
+        // Ignore 404 for session-only files that were never uploaded to backend
+        if (apiErr?.response?.status !== 404) {
+          throw apiErr;
+        }
       }
+      await SessionFileManager.removeFile(fileId);
+      toast.success('File đã được xóa thành công');
+      fetchFiles(currentPage, searchQuery, selectedAlgorithm);
     } catch (error: any) {
-      toast.error(`Lỗi xóa file: ${error.message}`);
+      toast.error(`Lỗi xóa file: ${error.response?.data?.detail || error.message}`);
     }
   };
 
@@ -307,7 +322,7 @@ const FilesPage: React.FC = () => {
       setEditingFile(null);
       fetchFiles(currentPage, searchQuery, selectedAlgorithm);
     } catch (error: any) {
-      toast.error(`Lỗi đổi tên file: ${error.message}`);
+      toast.error(`Lỗi đổi tên file: ${error.response?.data?.detail || error.message}`);
     }
   };
 
@@ -317,12 +332,16 @@ const FilesPage: React.FC = () => {
     if (!confirm(`Bạn có chắc chắn muốn xóa ${selectedFiles.size} file đã chọn?`)) return;
 
     try {
-      await FileService.deleteMultipleUserFiles(Array.from(selectedFiles));
-      toast.success(`Đã xóa ${selectedFiles.size} file thành công`);
+      const ids = Array.from(selectedFiles);
+      await FileService.deleteMultipleUserFiles(ids);
+      for (const id of ids) {
+        await SessionFileManager.removeFile(id);
+      }
+      toast.success(`Đã xóa ${ids.length} file thành công`);
       setSelectedFiles(new Set());
       fetchFiles(currentPage, searchQuery, selectedAlgorithm);
     } catch (error: any) {
-      toast.error(`Lỗi xóa file: ${error.message}`);
+      toast.error(`Lỗi xóa file: ${error.response?.data?.detail || error.message}`);
     }
   };
 

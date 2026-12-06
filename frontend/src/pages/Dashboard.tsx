@@ -359,9 +359,9 @@ const Dashboard: React.FC = () => {
           </div>
           <div className="space-y-2">
             {(dashboardData?.recentFiles || []).length > 0 ? (
-              (dashboardData?.recentFiles || []).map((file) => (
+              (dashboardData?.recentFiles || []).map((file: any, idx: number) => (
                 <div
-                  key={file.id}
+                  key={file.id || `recent-file-${idx}`}
                   className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg"
                 >
                   <div className="flex items-center space-x-3">
@@ -398,15 +398,15 @@ const Dashboard: React.FC = () => {
           </h3>
           <div className="space-y-2">
             {recentActivity.length > 0 ? (
-              recentActivity.map((activity) => (
+              recentActivity.map((activity: any, idx: number) => (
                 <div
-                  key={activity.id}
+                  key={activity.id || `activity-${idx}`}
                   className="flex items-center space-x-3 p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg"
                 >
-                  {getActivityIcon(activity.type)}
+                  {getActivityIcon(activity.type || activity.action)}
                   <div className="flex-1">
                     <p className="text-sm text-secondary-900 dark:text-white">
-                      {activity.description}
+                      {activity.description || activity.details || activity.action || 'Hoạt động hệ thống'}
                     </p>
                     <p className="text-xs text-secondary-500 dark:text-secondary-400">
                       {activity.timestamp ? formatDistance(new Date(activity.timestamp), new Date(), {
@@ -427,39 +427,59 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* System Health */}
-      {systemHealth && (
-        <div className="bg-white dark:bg-secondary-800 rounded-lg shadow p-4">
-          <h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-3">
-            Tình trạng hệ thống
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            <div key="database" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
-              <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
-                Database
-              </span>
-              <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(systemHealth.database))}>
-                {systemHealth.database}
-              </span>
-            </div>
-            <div key="storage" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
-              <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
-                Storage
-              </span>
-              <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(systemHealth.storage))}>
-                {systemHealth.storage}
-              </span>
-            </div>
-            <div key="security" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
-              <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
-                Security
-              </span>
-              <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(systemHealth.security))}>
-                {systemHealth.security}
-              </span>
+      {systemHealth && (() => {
+        const dbStatus =
+          typeof systemHealth.database === 'string'
+            ? systemHealth.database
+            : systemHealth.services?.database
+              ? 'healthy'
+              : 'error';
+        const storageStatus =
+          typeof systemHealth.storage === 'string'
+            ? systemHealth.storage
+            : systemHealth.services?.storage
+              ? 'healthy'
+              : 'error';
+        const securityStatus =
+          typeof systemHealth.security === 'string'
+            ? systemHealth.security
+            : systemHealth.services?.encryption !== false
+              ? 'healthy'
+              : 'warning';
+        return (
+          <div className="bg-white dark:bg-secondary-800 rounded-lg shadow p-4">
+            <h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-3">
+              Tình trạng hệ thống
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div key="database" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
+                <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
+                  Database
+                </span>
+                <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(dbStatus))}>
+                  {dbStatus}
+                </span>
+              </div>
+              <div key="storage" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
+                <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
+                  Storage
+                </span>
+                <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(storageStatus))}>
+                  {storageStatus}
+                </span>
+              </div>
+              <div key="security" className="flex items-center justify-between p-3 bg-secondary-50 dark:bg-secondary-700 rounded-lg">
+                <span className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
+                  Security
+                </span>
+                <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', getStatusColor(securityStatus))}>
+                  {securityStatus}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

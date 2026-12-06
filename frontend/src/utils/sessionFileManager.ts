@@ -339,7 +339,7 @@ class SessionFileManager {
         const timestamp = file.uploaded_at || file.created_at || file.timestamp;
 
         return {
-          id: file.id || file._id,
+          id: file.file_id || file.id || file._id,
           _id: file._id,
           filename: filename,
           originalName: file.original_name || filename,

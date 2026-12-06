@@ -210,7 +210,7 @@ const StudioEncryptPage: React.FC = () => {
       const encBlob = new Blob([outcome.result.encryptedData.buffer as ArrayBuffer], {
         type: 'application/octet-stream',
       });
-      formData.append('file', encBlob, outcome.downloadFilename);
+      formData.append('file', encBlob, outcome.result.metadata.filename || outcome.downloadFilename);
       formData.append(
         'encryption_data',
         JSON.stringify({

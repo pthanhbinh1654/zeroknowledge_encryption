@@ -12,6 +12,7 @@ import {
 import clsx from 'clsx';
 
 import { UserService, type UserProfile, type UserSettings } from '../services/user.service';
+import { useAuth } from '../contexts/AuthContext';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
 // ==================================================
@@ -19,6 +20,7 @@ import LoadingSpinner from '../components/UI/LoadingSpinner';
 // ==================================================
 
 const SettingsPage: React.FC = () => {
+  const { refreshProfile } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
@@ -106,6 +108,7 @@ const SettingsPage: React.FC = () => {
         // Refresh profile data
         const updatedProfile = await UserService.getCurrentUser();
         setUserProfile(updatedProfile);
+        await refreshProfile();
       } else {
         toast.error('Không thể cập nhật thông tin');
       }
@@ -203,16 +206,18 @@ const SettingsPage: React.FC = () => {
   };
 
   // Handle notification toggle
-  const handleNotificationToggle = async (notificationType: string) => {
+  const handleNotificationToggle = async (
+    notificationKey: keyof UserSettings['notifications']
+  ) => {
     if (!userSettings) return;
 
     try {
       setIsSaving(true);
 
-      const currentValue = userSettings.notifications?.[notificationType] || false;
+      const currentValue = Boolean(userSettings.notifications?.[notificationKey]);
       const newNotifications = {
         ...userSettings.notifications,
-        [notificationType]: !currentValue
+        [notificationKey]: !currentValue
       };
 
       const result = await UserService.updateUserSettings({
@@ -226,8 +231,8 @@ const SettingsPage: React.FC = () => {
         } : null);
 
         toast.success(`Đã ${!currentValue ? 'bật' : 'tắt'} thông báo ${
-          notificationType === 'login_notifications' ? 'đăng nhập' :
-          notificationType === 'password_change_notifications' ? 'thay đổi mật khẩu' :
+          notificationKey === 'email_enabled' ? 'đăng nhập' :
+          notificationKey === 'security_alerts' ? 'thay đổi mật khẩu' :
           'bảo mật'
         }`);
       } else {
@@ -543,7 +548,7 @@ const SettingsPage: React.FC = () => {
                           </p>
                         </div>
                         <button
-                          onClick={() => handleNotificationToggle('login_notifications')}
+                          onClick={() => handleNotificationToggle('email_enabled')}
                           disabled={isSaving}
                           className={clsx(
                             'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
@@ -569,7 +574,7 @@ const SettingsPage: React.FC = () => {
                           </p>
                         </div>
                         <button
-                          onClick={() => handleNotificationToggle('password_change_notifications')}
+                          onClick={() => handleNotificationToggle('security_alerts')}
                           disabled={isSaving}
                           className={clsx(
                             'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
@@ -595,7 +600,7 @@ const SettingsPage: React.FC = () => {
                           </p>
                         </div>
                         <button
-                          onClick={() => handleNotificationToggle('security_notifications')}
+                          onClick={() => handleNotificationToggle('activity_summary')}
                           disabled={isSaving}
                           className={clsx(
                             'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',

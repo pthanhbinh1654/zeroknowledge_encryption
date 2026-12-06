@@ -69,7 +69,7 @@ class EncryptedFileService:
                 uploaded_at = file_doc.get("uploaded_at", "")
 
                 files.append({
-                    "id": str(file_doc["_id"]),
+                    "id": str(file_doc.get("file_id") or file_doc["_id"]),
                     "file_id": file_doc.get("file_id", ""),
                     "filename": filename,
                     "original_name": file_doc.get("original_name", ""),
@@ -206,7 +206,7 @@ class EncryptedFileService:
                 encryption_algorithm=request.encryption_algorithm,
                 key_derivation_function=request.key_derivation_function,
                 nonce=request.iv,
-                tag="",  # Client sẽ cung cấp
+                tag=request.auth_tag or "",
                 use_key_wrap=request.use_key_wrap,
                 key_wrap_algorithm=request.key_wrap_algorithm,
                 salt=request.salt,
@@ -336,6 +336,8 @@ class EncryptedFileService:
                     "key_wrap_algorithm": file_metadata["key_wrap_algorithm"],
                     "salt": file_metadata["salt"],
                     "nonce": file_metadata["nonce"],
+                    "tag": file_metadata.get("tag", ""),
+                    "auth_tag": file_metadata.get("tag", ""),
                     "file_hash": file_metadata["file_hash"],
                     "wrapped_key": file_metadata.get("wrapped_key"),
                     "signature_algorithm": file_metadata.get("signature_algorithm"),
@@ -726,8 +728,12 @@ class EncryptedFileService:
                 raise ValueError(f"File {file_id} not found or access denied")
 
             # Prepare update data (only allow safe fields)
-            allowed_fields = ['filename', 'description', 'tags', 'metadata']
+            allowed_fields = ['filename', 'original_name', 'description', 'tags', 'metadata']
             safe_updates = {k: v for k, v in updates.items() if k in allowed_fields}
+            if 'filename' in safe_updates and 'original_name' not in safe_updates:
+                safe_updates['original_name'] = safe_updates['filename']
+            elif 'original_name' in safe_updates and 'filename' not in safe_updates:
+                safe_updates['filename'] = safe_updates['original_name']
 
             if not safe_updates:
                 raise ValueError("No valid fields to update")

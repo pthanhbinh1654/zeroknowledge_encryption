@@ -1,0 +1,328 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect, test } from '@playwright/test';
+
+test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth, Vault, Settings)', () => {
+  test('Audit 1: Crypto Lab — Camellia-CTR-HMAC + Scrypt, X25519 + Ed25519, Multi-file ZIP, Corrupt File, Detached Dilithium5 Sign/Verify', async ({
+    page,
+  }, testInfo) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1A. Camellia-CTR-HMAC + Scrypt round-trip via /lab tabs
+    const camelliaText = 'Camellia-CTR-HMAC + Scrypt payload — Kiểm thử toàn bộ thuật toán!';
+    const camelliaFile = testInfo.outputPath('camellia-test.txt');
+    await fs.writeFile(camelliaFile, camelliaText, 'utf8');
+
+    await page.goto('/lab');
+    await page.getByTestId('encrypt-file-input').setInputFiles(camelliaFile);
+    await page.getByTestId('cipher-select').selectOption('Camellia-CTR-HMAC');
+    await page.getByTestId('kdf-select').selectOption('Scrypt');
+    await page.getByTestId('encrypt-password-input').fill('Camellia-Pass!2026');
+    await page.getByTestId('encrypt-submit-btn').click();
+
+    await expect(page.getByTestId('encrypt-result-card')).toContainText('Camellia-CTR-HMAC');
+    const dl1Promise = page.waitForEvent('download');
+    await page.getByTestId('download-zkenc-btn').click();
+    const dl1 = await dl1Promise;
+    const camelliaZkenc = testInfo.outputPath(dl1.suggestedFilename());
+    await dl1.saveAs(camelliaZkenc);
+
+    // Switch to Decrypt & Inspect inside /lab
+    await page.getByRole('button', { name: /Decrypt & Inspect/i }).click();
+    await page.getByTestId('decrypt-file-input').setInputFiles(camelliaZkenc);
+    await expect(page.getByTestId('decrypt-inspector-card')).toContainText('Camellia-CTR-HMAC');
+
+    // Wrong password should fail gracefully without showing decrypt-result-card
+    await page.getByTestId('decrypt-password-input').fill('WrongPass!');
+    await page.getByTestId('decrypt-submit-btn').click();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('decrypt-result-card')).toHaveCount(0);
+
+    // Right password succeeds
+    await page.getByTestId('decrypt-password-input').fill('Camellia-Pass!2026');
+    await page.getByTestId('decrypt-submit-btn').click();
+    await expect(page.getByTestId('decrypt-result-card')).toContainText('Integrity & Authenticity Verified');
+
+    const dec1Promise = page.waitForEvent('download');
+    await page.getByTestId('download-decrypted-btn').click();
+    const dec1 = await dec1Promise;
+    const dec1Path = testInfo.outputPath(`dec-${path.basename(dec1.suggestedFilename())}`);
+    await dec1.saveAs(dec1Path);
+    expect(await fs.readFile(dec1Path, 'utf8')).toBe(camelliaText);
+
+    // 1B. Corrupt file dropped into Decrypt & Inspect -> inspect-error shown cleanly
+    const corruptFile = testInfo.outputPath('not-encrypted.txt');
+    await fs.writeFile(corruptFile, 'plain garbage not zkenc', 'utf8');
+    await page.getByTestId('decrypt-file-input').setInputFiles(corruptFile);
+    await expect(page.getByTestId('inspect-error')).toBeVisible();
+
+    // 1C. Multi-file ZIP encrypt -> decrypt -> verify extracted archive entries
+    const fA = testInfo.outputPath('alpha.txt');
+    const fB = testInfo.outputPath('beta.txt');
+    await fs.writeFile(fA, 'Alpha content', 'utf8');
+    await fs.writeFile(fB, 'Beta content', 'utf8');
+
+    await page.getByRole('button', { name: /Encrypt \(\.zkenc v1\)/i }).click();
+    await page.getByTestId('encrypt-file-input').setInputFiles([fA, fB]);
+    await page.getByTestId('kdf-select').selectOption('PBKDF2');
+    await page.getByTestId('encrypt-password-input').fill('MultiFile-Pass!2026');
+    await page.getByTestId('encrypt-submit-btn').click();
+    await expect(page.getByTestId('encrypt-result-card')).toBeVisible();
+
+    const dlMultiPromise = page.waitForEvent('download');
+    await page.getByTestId('download-zkenc-btn').click();
+    const dlMulti = await dlMultiPromise;
+    const multiZkenc = testInfo.outputPath(dlMulti.suggestedFilename());
+    await dlMulti.saveAs(multiZkenc);
+
+    await page.getByRole('button', { name: /Decrypt & Inspect/i }).click();
+    await page.getByTestId('decrypt-file-input').setInputFiles(multiZkenc);
+    await page.getByTestId('decrypt-password-input').fill('MultiFile-Pass!2026');
+    await page.getByTestId('decrypt-submit-btn').click();
+    await expect(page.getByTestId('decrypt-result-card')).toContainText('Extracted Archive Contents (2)');
+    await expect(page.getByTestId('decrypt-result-card')).toContainText('alpha.txt');
+    await expect(page.getByTestId('decrypt-result-card')).toContainText('beta.txt');
+
+    // 1D. Detached ML-DSA-87 (Dilithium5) Sign & Verify (valid + tampered file)
+    await page.getByRole('button', { name: /Keys, Sign & PQC Benchmark/i }).click();
+    await page.getByTestId('keygen-algo-select').selectOption('Dilithium5');
+    await page.getByTestId('keygen-btn').click();
+    await expect(page.getByTestId('keygen-result')).toContainText('2592 B');
+
+    await page.getByTestId('sign-file-input').setInputFiles(fA);
+    await page.getByRole('button', { name: /^Sign File$/i }).click();
+    await page.getByRole('button', { name: /^Verify Signature$/i }).click();
+    await expect(page.locator('body')).toContainText('Detached signature verified successfully.');
+
+    // Tampered file must fail verification
+    await page.getByTestId('sign-file-input').setInputFiles(fB);
+    await page.getByRole('button', { name: /^Verify Signature$/i }).click();
+    await expect(page.locator('body')).toContainText('Signature verification failed!');
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Audit 2: Send Secret Edge Cases (Wrong PIN retry on 1-time drop, Missing #key, Multi-download File) & Multi-file Offline .locked.html', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 2A. 1-time PIN drop: entering WRONG PIN first must NOT permanently lock out retrying RIGHT PIN in the same page!
+    await page.goto('/');
+    await page.getByTestId('send-tab-text').click();
+    await page.getByTestId('drop-text-title').fill('pin-retry-test.env');
+    await page.getByTestId('drop-text-input').fill('SECRET_TOKEN=retry_ok_2026');
+    await page.getByTestId('drop-pin-input').fill('778899');
+    await page.getByTestId('create-drop-btn').click();
+    await expect(page.getByTestId('created-drop-card')).toBeVisible();
+    const shareUrl = await page.getByTestId('created-drop-url').inputValue();
+
+    // Open WITHOUT #key fragment first -> verify warning & disabled unlock button
+    const urlWithoutHash = shareUrl.split('#')[0];
+    await page.goto(urlWithoutHash);
+    await expect(page.locator('body')).toContainText('Missing decryption key after "#"');
+    await expect(page.getByTestId('claim-drop-btn')).toBeDisabled();
+
+    // Open WITH #key fragment -> enter WRONG PIN first, then retry RIGHT PIN!
+    await page.goto(shareUrl);
+    await page.getByTestId('open-drop-pin-input').fill('000000');
+    await page.getByTestId('claim-drop-btn').click();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('drop-unlocked-card')).toHaveCount(0);
+
+    // Retry with RIGHT PIN in the same session -> MUST succeed!
+    await page.getByTestId('open-drop-pin-input').fill('778899');
+    await page.getByTestId('claim-drop-btn').click();
+    await expect(page.getByTestId('revealed-secret-text')).toHaveText('SECRET_TOKEN=retry_ok_2026');
+
+    // 2B. Multi-file Offline .locked.html -> auto-zips into .zip and decrypts via file://
+    const offA = testInfo.outputPath('doc1.txt');
+    const offB = testInfo.outputPath('doc2.txt');
+    await fs.writeFile(offA, 'Offline doc 1', 'utf8');
+    await fs.writeFile(offB, 'Offline doc 2', 'utf8');
+
+    await page.goto('/offline');
+    await page.getByTestId('offline-file-input').setInputFiles([offA, offB]);
+    await page.getByTestId('offline-password-input').fill('ZipVault!2026');
+    await page.getByTestId('build-offline-html-btn').click();
+    await expect(page.getByTestId('offline-html-result')).toContainText('.zip.locked.html');
+
+    const dlOffPromise = page.waitForEvent('download');
+    await page.getByTestId('download-offline-html-btn').click();
+    const dlOff = await dlOffPromise;
+    const lockedPath = testInfo.outputPath(dlOff.suggestedFilename());
+    await dlOff.saveAs(lockedPath);
+
+    const offlinePage = await context.newPage();
+    await offlinePage.goto(pathToFileURL(lockedPath).href);
+    const recoverZipPromise = offlinePage.waitForEvent('download');
+    await offlinePage.locator('#pw').fill('ZipVault!2026');
+    await offlinePage.locator('#btn').click();
+    const recoverZip = await recoverZipPromise;
+    const zipPath = testInfo.outputPath(`rec-${recoverZip.suggestedFilename()}`);
+    await recoverZip.saveAs(zipPath);
+    const zipBytes = await fs.readFile(zipPath);
+    // Standard ZIP magic header: PK\x03\x04
+    expect(zipBytes[0]).toBe(0x50);
+    expect(zipBytes[1]).toBe(0x4b);
+    await offlinePage.close();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Audit 3: Full Auth -> Email OTP -> Dashboard -> Vault Upload/Decrypt/Rename/Download/Delete -> Profile -> Settings (Profile, 2FA, Password, Notifications)', async ({
+    page,
+  }, testInfo) => {
+    const pageErrors: string[] = [];
+    const server500s: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('response', (res) => {
+      if (res.status() >= 500) {
+        server500s.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    const uniqueSuffix = Date.now().toString().slice(-6);
+    const email = `audit_${uniqueSuffix}@example.com`;
+    const username = `audituser_${uniqueSuffix}`;
+    const initialPass = 'AuditStrong!2026';
+    const updatedPass = 'AuditNewPass!2027';
+
+    // 3A. Register (no hCaptcha error!) -> Verify Email using dev OTP -> Lands on /dashboard (authenticated!)
+    await page.goto('/register');
+    await expect(page.locator('body')).not.toContainText('Missing siteKey');
+    await page.locator('#username').fill(username);
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(initialPass);
+    await page.locator('#confirmPassword').fill(initialPass);
+    await page.getByRole('button', { name: 'Đăng ký' }).click();
+
+    await expect(page).toHaveURL(/\/verify-email/);
+    await page.getByRole('button', { name: 'Điền nhanh' }).click();
+    await page.getByRole('button', { name: /Xác thực/i }).click();
+
+    // Must arrive on /dashboard and stay authenticated (NOT bounced to /login!)
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page.getByTestId('mode-badge')).toContainText('Vault:');
+
+    // Dashboard System Health must show non-empty status values (not undefined/blank)
+    await expect(page.locator('body')).toContainText('Tình trạng hệ thống');
+    const healthSection = page.locator('h3:has-text("Tình trạng hệ thống")').locator('..');
+    await expect(healthSection).not.toContainText('undefined');
+    const healthBadges = healthSection.locator('span.rounded-full');
+    await expect(healthBadges).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const txt = (await healthBadges.nth(i).textContent())?.trim() || '';
+      expect(txt.length).toBeGreaterThan(0);
+    }
+
+    // 3B. Upload encrypted file to Self-Hosted Vault from Crypto Lab
+    const vaultPayload = `Vault round-trip payload ${uniqueSuffix} — Tiếng Việt 🔐`;
+    const vaultSrcFile = testInfo.outputPath(`vault-doc-${uniqueSuffix}.txt`);
+    await fs.writeFile(vaultSrcFile, vaultPayload, 'utf8');
+
+    await page.goto('/lab');
+    await page.getByTestId('encrypt-file-input').setInputFiles(vaultSrcFile);
+    await page.getByTestId('kdf-select').selectOption('PBKDF2');
+    await page.getByTestId('encrypt-password-input').fill('VaultFilePass!2026');
+    await page.getByTestId('encrypt-submit-btn').click();
+    await expect(page.getByTestId('encrypt-result-card')).toBeVisible();
+
+    await page.getByRole('button', { name: /Save Encrypted Copy to Self-Hosted Vault/i }).click();
+    await expect(page.locator('body')).toContainText(/Saved encrypted ciphertext|Đã lưu bản mã/i);
+
+    // 3C. Manage file in Vault (/vault): verify listed, Decrypt, Download Encrypted, Rename, Delete!
+    await page.goto('/vault');
+    await expect(page.locator('table')).toContainText(`vault-doc-${uniqueSuffix}.txt`);
+
+    // Decrypt & download from Vault modal
+    await page.locator('button[title="Giải mã và tải xuống"]').first().click();
+    await page.getByPlaceholder('Nhập mật khẩu mã hóa file').fill('VaultFilePass!2026');
+    const vaultDecPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Giải mã và tải xuống' }).click();
+    const vaultDec = await vaultDecPromise;
+    const vaultDecPath = testInfo.outputPath(`vault-dec-${vaultDec.suggestedFilename()}`);
+    await vaultDec.saveAs(vaultDecPath);
+    expect(await fs.readFile(vaultDecPath, 'utf8')).toBe(vaultPayload);
+
+    // Download encrypted copy from Vault -> must be non-empty!
+    const vaultEncDlPromise = page.waitForEvent('download');
+    await page.locator('button[title="Tải xuống file đã mã hóa"]').first().click();
+    const vaultEncDl = await vaultEncDlPromise;
+    const vaultEncPath = testInfo.outputPath(`vault-enc-${vaultEncDl.suggestedFilename()}`);
+    await vaultEncDl.saveAs(vaultEncPath);
+    const encStat = await fs.stat(vaultEncPath);
+    expect(encStat.size).toBeGreaterThan(20);
+
+    // Rename file in Vault
+    await page.locator('button[title="Đổi tên file"]').first().click();
+    const renameInput = page.locator('table input[type="text"]').first();
+    await renameInput.fill(`renamed-doc-${uniqueSuffix}.txt`);
+    await renameInput.press('Enter');
+    await expect(page.locator('table')).toContainText(`renamed-doc-${uniqueSuffix}.txt`);
+
+    // Delete file in Vault -> must persist deleted after page reload!
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.locator('button[title="Xóa file"]').first().click();
+    await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
+    await page.reload();
+    await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
+
+    // 3D. Profile page renders cleanly
+    await page.goto('/profile');
+    await expect(page.locator('body')).toContainText(email);
+    await expect(page.locator('body')).toContainText('Đã xác thực');
+
+    // 3E. Settings page: Update Profile, Toggle 2FA, Change Password, Toggle Notifications
+    await page.goto('/settings');
+    await expect(page.locator('h1')).toContainText('Cài đặt');
+
+    // Update username
+    const updatedUsername = `${username}_v2`;
+    const usernameInput = page.locator('form input[type="text"]').first();
+    await usernameInput.fill(updatedUsername);
+    await page.getByRole('button', { name: 'Cập nhật thông tin' }).click();
+    await expect(page.locator('body')).toContainText('Cập nhật thông tin thành công');
+
+    // Security tab: Toggle 2FA ON then OFF, Change Password
+    await page.getByRole('button', { name: 'Bảo mật' }).click();
+    const twoFaToggle = page.locator('h3:has-text("Xác thực 2 yếu tố")').locator('../..').locator('button');
+    await twoFaToggle.click();
+    await expect(page.locator('body')).toContainText('Đã bật xác thực 2 yếu tố');
+    await twoFaToggle.click();
+    await expect(page.locator('body')).toContainText('Đã tắt xác thực 2 yếu tố');
+
+    // Change Password
+    const pwInputs = page.locator('form input[type="password"]');
+    await pwInputs.nth(0).fill(initialPass);
+    await pwInputs.nth(1).fill(updatedPass);
+    await pwInputs.nth(2).fill(updatedPass);
+    await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();
+    await expect(page.locator('body')).toContainText('Đổi mật khẩu thành công');
+
+    // Notifications tab: Toggle first switch and verify visual class actually flips!
+    await page.getByRole('button', { name: 'Thông báo' }).click();
+    const firstNotifToggle = page
+      .locator('p:has-text("Thông báo đăng nhập")')
+      .locator('../..')
+      .locator('button');
+    const classBefore = (await firstNotifToggle.getAttribute('class')) || '';
+    await firstNotifToggle.click();
+    await expect(firstNotifToggle).not.toHaveAttribute('class', classBefore);
+
+    // Logout and login back with the NEW password
+    await page.getByTitle(/Sign out|Đăng xuất/i).click();
+    await page.goto('/login');
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(updatedPass);
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+
+    expect(server500s).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});

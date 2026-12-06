@@ -8,12 +8,14 @@ import {
   XCircleIcon
 } from '@heroicons/react/24/outline';
 import ApiClient from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 import clsx from 'clsx';
 import ThemeToggle from '../components/ThemeToggle';
 
 const EmailVerificationPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { verifyEmail } = useAuth();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,36 +97,13 @@ const EmailVerificationPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
 
-      // Xác thực OTP
+      // Xác thực OTP qua AuthContext để đồng bộ isAuthenticated & user state trước khi vào /dashboard
+      await verifyEmail(email, otpString);
 
-      const response = await ApiClient.post<{
-        access_token?: string;
-        refresh_token?: string;
-      }>('/auth/verify-email', {
-        email: email,
-        otp_code: otpString,
-        purpose: 'registration'
-      });
-
-      // Verification response
-
-      if (response.access_token) {
-        // Lưu token
-        localStorage.setItem('access_token', response.access_token);
-        if (response.refresh_token) {
-          localStorage.setItem('refresh_token', response.refresh_token);
-        }
-        
-        setIsVerified(true);
-        toast.success('Xác thực email thành công! Chào mừng bạn!');
-        
-        // Chuyển hướng sau 2 giây
-        setTimeout(() => {
-          navigate('/dashboard', { replace: true });
-        }, 2000);
-      } else {
-        toast.error('Xác thực thất bại - không nhận được token');
-      }
+      setIsVerified(true);
+      setTimeout(() => {
+        navigate('/dashboard', { replace: true });
+      }, 600);
 
     } catch (error: any) {
       console.error('Email verification error:', error);

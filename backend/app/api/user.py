@@ -63,7 +63,7 @@ async def get_current_user_info(
         )
 
 
-@router.put("/me", response_model=Dict[str, str])
+@router.put("/me", response_model=Dict[str, Any])
 async def update_user_info(
     user_update: UserUpdate,
     current_user: Dict[str, Any] = Depends(get_current_user)
@@ -97,7 +97,7 @@ async def update_user_info(
                 detail="Không thể cập nhật thông tin: user không tồn tại hoặc không có trường nào thay đổi"
             )
 
-        return {"message": "Cập nhật thông tin thành công"}
+        return {"success": True, "message": "Cập nhật thông tin thành công"}
 
     except HTTPException:
         # Re-raise HTTPException without wrapping

@@ -86,7 +86,7 @@ Mở **http://localhost:3000** (API docs: **http://localhost:8000/docs**, health
 cd backend
 pytest -v
 
-# Frontend: ESLint (0 cảnh báo) + Vitest (13 bộ test, 79 test) + Build + 6 kịch bản Playwright E2E full-stack trên Chrome thật
+# Frontend: ESLint (0 cảnh báo) + Vitest (13 bộ test, 79 test) + Build + 9 kịch bản Playwright E2E full-stack trên Chrome thật
 cd frontend
 npx eslint . --max-warnings=0
 npm run test:run
