@@ -81,10 +81,13 @@ class EncryptedFileService:
                     "algorithm": algorithm,
                     "encryption_algorithm": algorithm,
                     "key_derivation_function": file_doc.get("key_derivation_function", ""),
+                    "use_key_wrap": bool(file_doc.get("use_key_wrap") or file_doc.get("wrapped_key")),
+                    "key_wrap_algorithm": file_doc.get("key_wrap_algorithm") or "",
                     "mime_type": file_doc.get("mime_type", ""),
                     "file_hash": file_doc.get("file_hash", ""),
                     "nonce": file_doc.get("nonce", ""),
                     "salt": file_doc.get("salt", ""),
+                    "tag": file_doc.get("tag", ""),
                     "signature": file_doc.get("signature", ""),
                     "signature_algorithm": file_doc.get("signature_algorithm", ""),
                     "public_key": file_doc.get("public_key", ""),
@@ -96,7 +99,7 @@ class EncryptedFileService:
                     "description": file_doc.get("description", ""),
                     "tags": file_doc.get("tags", []),
                     "user_id": file_doc.get("user_id", ""),
-                    "encryption_type": "password"  # Default type
+                    "encryption_type": "hybrid" if (file_doc.get("use_key_wrap") or file_doc.get("wrapped_key")) else "password"
                 })
 
             # Đếm tổng số files
@@ -207,7 +210,7 @@ class EncryptedFileService:
                 key_derivation_function=request.key_derivation_function,
                 nonce=request.iv,
                 tag=request.auth_tag or "",
-                use_key_wrap=request.use_key_wrap,
+                use_key_wrap=bool(request.use_key_wrap or request.wrapped_key),
                 key_wrap_algorithm=request.key_wrap_algorithm,
                 salt=request.salt,
                 wrapped_key=request.wrapped_key,
@@ -332,7 +335,7 @@ class EncryptedFileService:
                     "original_size": file_metadata["file_size"],
                     "encryption_algorithm": file_metadata["encryption_algorithm"],
                     "key_derivation_function": file_metadata["key_derivation_function"],
-                    "use_key_wrap": file_metadata["use_key_wrap"],
+                    "use_key_wrap": bool(file_metadata.get("use_key_wrap") or file_metadata.get("wrapped_key")),
                     "key_wrap_algorithm": file_metadata["key_wrap_algorithm"],
                     "salt": file_metadata["salt"],
                     "nonce": file_metadata["nonce"],

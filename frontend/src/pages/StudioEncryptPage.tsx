@@ -235,6 +235,7 @@ const StudioEncryptPage: React.FC = () => {
           original_size: outcome.result.metadata.originalSize,
           encryption_algorithm: outcome.result.metadata.algorithm,
           key_derivation_function: outcome.result.metadata.keyDerivation,
+          use_key_wrap: Boolean(outcome.result.metadata.useKeyWrap || outcome.result.metadata.wrappedKey),
           key_wrap_algorithm: outcome.result.metadata.keyWrapAlgorithm,
           salt: outcome.result.metadata.salt,
           iv: outcome.result.metadata.iv,

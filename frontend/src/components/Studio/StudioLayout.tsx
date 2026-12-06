@@ -27,17 +27,18 @@ const StudioLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-secondary-50 dark:bg-secondary-950 text-secondary-900 dark:text-secondary-100 transition-colors">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-secondary-200 dark:border-secondary-800 bg-white/90 dark:bg-secondary-900/90 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 border-b border-secondary-200 dark:border-secondary-800 bg-white/95 dark:bg-secondary-900/95 backdrop-blur">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Brand */}
           <Link to="/" className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheckIcon className="h-5 w-5" />
             </div>
             <div className="leading-tight truncate">
               <div className="font-bold text-base tracking-tight text-secondary-900 dark:text-white">
                 ZK-PQC Handoff
               </div>
-              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+              <div className="hidden sm:block text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                 {t(
                   'Zero-Knowledge Secure Handoff · Browser Encrypted',
                   'Giao Nhận Mật Zero-Knowledge · Mã Hóa 100% Trình Duyệt'
@@ -46,67 +47,67 @@ const StudioLayout: React.FC = () => {
             </div>
           </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {isAuthenticated ? (
-              <div className="flex items-center gap-1.5">
-                <Link
-                  to="/vault"
-                  data-testid="mode-badge"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/60 transition-colors"
-                  title={t('Open Account Vault', 'Mở Kho Vault tài khoản')}
-                >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span className="max-w-[110px] sm:max-w-[150px] truncate">
-                    {t(`Vault: ${user?.username || 'Connected'}`, `Vault: ${user?.username || 'Đã kết nối'}`)}
+          {/* Right Controls — cleanly separated into Account Group | Utility Group */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Group 1: Account / Vault */}
+            <div className="flex items-center gap-1.5">
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    to="/vault"
+                    data-testid="mode-badge"
+                    className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/60 transition-colors"
+                    title={t('Manage Vault & Account', 'Mở Kho Vault & Tài khoản')}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                    <span className="max-w-[96px] sm:max-w-[140px] truncate">
+                      {t(`Vault: ${user?.username || 'Account'}`, `Vault: ${user?.username || 'Tài khoản'}`)}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => logout()}
+                    className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold border border-secondary-200 dark:border-secondary-700 text-secondary-700 dark:text-secondary-300 hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors"
+                    title={t('Sign out', 'Đăng xuất')}
+                  >
+                    <ArrowRightOnRectangleIcon className="h-4 w-4" />
+                    <span className="hidden md:inline">{t('Sign out', 'Đăng xuất')}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span
+                    data-testid="mode-badge"
+                    className="hidden md:inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border border-secondary-200 dark:border-secondary-700 bg-secondary-50 dark:bg-secondary-800/70 text-secondary-600 dark:text-secondary-300"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-blue-500" />
+                    {t('Local-Only Mode', 'Chế độ Cục bộ (0 Server)')}
                   </span>
-                </Link>
-                <Link
-                  to="/dashboard"
-                  className="hidden md:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors"
-                >
-                  Dashboard
-                </Link>
-              </div>
-            ) : (
-              <span
-                data-testid="mode-badge"
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-secondary-100 text-secondary-700 border-secondary-200 dark:bg-secondary-800 dark:text-secondary-300 dark:border-secondary-700"
-              >
-                <span className="h-2 w-2 rounded-full bg-blue-500" />
-                {t('Local-Only Mode', 'Chế độ Cục bộ (0 Server)')}
-              </span>
-            )}
+                  <Link
+                    to="/login"
+                    className="h-8 inline-flex items-center px-3 rounded-lg text-xs font-semibold bg-primary-600 text-white hover:bg-primary-700 transition-colors shadow-sm"
+                  >
+                    {t('Vault Sign In', 'Đăng nhập Vault')}
+                  </Link>
+                </>
+              )}
+            </div>
 
-            <button
-              type="button"
-              onClick={toggleLang}
-              aria-label="Toggle language"
-              data-testid="lang-toggle"
-              className="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors"
-            >
-              {lang === 'en' ? 'EN' : 'VI'}
-            </button>
+            <div className="h-5 w-px bg-secondary-200 dark:bg-secondary-700" aria-hidden="true" />
 
-            <ThemeToggle />
-
-            {isAuthenticated ? (
+            {/* Group 2: Language & Theme utilities */}
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => logout()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-secondary-700 dark:text-secondary-300 hover:bg-secondary-100 dark:hover:bg-secondary-800"
-                title={t('Sign out', 'Đăng xuất')}
+                onClick={toggleLang}
+                aria-label="Toggle language"
+                data-testid="lang-toggle"
+                className="h-8 px-2.5 rounded-lg text-xs font-semibold border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors"
               >
-                <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                <span className="hidden md:inline">{t('Sign out', 'Đăng xuất')}</span>
+                {lang === 'en' ? 'EN' : 'VI'}
               </button>
-            ) : (
-              <Link
-                to="/login"
-                className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold bg-primary-600 text-white hover:bg-primary-700 transition-colors"
-              >
-                {t('Vault Sign In', 'Đăng nhập Vault')}
-              </Link>
-            )}
+              <ThemeToggle />
+            </div>
           </div>
         </div>
 
@@ -122,14 +123,14 @@ const StudioLayout: React.FC = () => {
               end={item.end}
               className={({ isActive }) =>
                 clsx(
-                  'inline-flex items-center gap-2 px-3.5 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors',
+                  'inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors',
                   isActive
                     ? 'border-primary-600 text-primary-600 dark:text-primary-400'
                     : 'border-transparent text-secondary-600 dark:text-secondary-400 hover:text-secondary-900 dark:hover:text-white'
                 )
               }
             >
-              <item.icon className="h-4 w-4" />
+              <item.icon className="h-4 w-4 shrink-0" />
               <span>{item.label}</span>
             </NavLink>
           ))}
@@ -142,7 +143,7 @@ const StudioLayout: React.FC = () => {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="border-t border-secondary-200 dark:border-secondary-800 py-4 text-center text-xs text-secondary-500 dark:text-secondary-400">
+      <footer className="border-t border-secondary-200 dark:border-secondary-800 py-4 px-4 text-center text-xs text-secondary-500 dark:text-secondary-400">
         {t(
           'Zero-Knowledge Post-Quantum File Encryption · Keys and plaintext never leave your browser.',
           'Mã hóa tệp Zero-Knowledge Kháng Lượng Tử · Khóa và dữ liệu gốc không bao giờ rời khỏi trình duyệt.'

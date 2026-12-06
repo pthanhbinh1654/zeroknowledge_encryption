@@ -21,6 +21,7 @@ import { vi } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
 import { FileService } from '../services/file.service';
 import { apiClient } from '../lib/api';
+import { ZeroKnowledgeEncryption } from '../crypto';
 import SessionFileManager, { SessionFile } from '../utils/sessionFileManager';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
@@ -38,7 +39,10 @@ interface DecryptModalProps {
   file: SessionFile | null;
   isOpen: boolean;
   onClose: () => void;
-  onDecrypt: (fileId: string, password: string) => Promise<void>;
+  onDecrypt: (
+    fileId: string,
+    credentials: { password?: string; privateKey?: Uint8Array }
+  ) => Promise<void>;
 }
 
 // ==================================================
@@ -47,12 +51,23 @@ interface DecryptModalProps {
 
 const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDecrypt }) => {
   const [password, setPassword] = useState('');
+  const [privateKeyText, setPrivateKeyText] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isDecrypting, setIsDecrypting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
+  const isHybrid = Boolean(file?.useKeyWrap || file?.metadata?.useKeyWrap);
+  const kemLabel = file?.keyWrapAlgorithm || file?.metadata?.keyWrapAlgorithm || 'Kyber1024 / X25519';
+
   const handleDecrypt = async () => {
-    if (!file || !password.trim()) {
+    if (!file) return;
+
+    if (isHybrid) {
+      if (!privateKeyText.trim()) {
+        setModalError(`Vui lòng dán khóa bí mật ${kemLabel} (Base64)`);
+        return;
+      }
+    } else if (!password.trim()) {
       setModalError('Vui lòng nhập mật khẩu');
       return;
     }
@@ -60,18 +75,30 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
     try {
       setIsDecrypting(true);
       setModalError(null);
-      await onDecrypt(file.id, password);
-      setPassword('');
+      if (isHybrid) {
+        const cleaned = privateKeyText
+          .replace(/-----BEGIN[^-]+-----/g, '')
+          .replace(/-----END[^-]+-----/g, '')
+          .replace(/\s+/g, '');
+        const privBytes = ZeroKnowledgeEncryption.base64ToArrayBuffer(cleaned);
+        await onDecrypt(file.id, { privateKey: privBytes });
+        setPrivateKeyText('');
+      } else {
+        await onDecrypt(file.id, { password });
+        setPassword('');
+      }
       onClose();
     } catch (err: any) {
       const raw = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
       const isCryptoFail =
         !raw ||
         err?.name === 'OperationError' ||
-        /operationerror|decrypt|authentication tag|invalid tag|invalid key|hmac|integrity/i.test(raw);
+        /operationerror|decrypt|authentication tag|invalid tag|invalid key|unwrap|hmac|integrity/i.test(raw);
       setModalError(
         isCryptoFail
-          ? 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag). Hãy kiểm tra lại mật khẩu.'
+          ? isHybrid
+            ? `Sai khóa bí mật ${kemLabel} hoặc tệp đã bị thay đổi.`
+            : 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag). Hãy kiểm tra lại mật khẩu.'
           : raw
       );
     } finally {
@@ -81,56 +108,82 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
 
   const handleClose = () => {
     setPassword('');
+    setPrivateKeyText('');
     setShowPassword(false);
     setModalError(null);
     onClose();
   };
+
+  const canSubmit = isHybrid ? Boolean(privateKeyText.trim()) : Boolean(password.trim());
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Giải mã và tải file">
       <div className="space-y-4">
         {/* File Info */}
         <div className="bg-secondary-50 dark:bg-secondary-800 rounded-lg p-4">
-          <div className="flex items-center">
-            <DocumentTextIcon className="h-8 w-8 text-secondary-400 mr-3" />
-            <div>
-              <p className="font-medium text-secondary-900 dark:text-white">
+          <div className="flex items-center min-w-0">
+            <DocumentTextIcon className="h-8 w-8 text-secondary-400 mr-3 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-medium text-secondary-900 dark:text-white truncate">
                 {file?.filename}
               </p>
-              <p className="text-sm text-secondary-600 dark:text-secondary-400">
+              <p className="text-xs text-secondary-600 dark:text-secondary-400">
                 {file && FileService.formatFileSize(file.size)} • {file?.algorithm}
+                {isHybrid ? ` • Hybrid (${kemLabel})` : ' • Password'}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Password Input */}
+        {/* Credentials Input (Auto-switches between Private Key for Hybrid and Password) */}
         <div>
-          <label className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-2">
-            Nhập mật khẩu giải mã
-          </label>
-          <div className="relative">
-            <LockClosedIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-secondary-400" />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (modalError) setModalError(null);
-              }}
-              onKeyPress={(e) => e.key === 'Enter' && handleDecrypt()}
-              className="w-full pl-10 pr-10 py-2 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              placeholder="Nhập mật khẩu mã hóa file"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-secondary-400 hover:text-secondary-600 dark:hover:text-secondary-300"
-            >
-              {showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
-            </button>
-          </div>
+          {isHybrid ? (
+            <>
+              <label className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-2">
+                Khóa bí mật {kemLabel} (Base64)
+              </label>
+              <textarea
+                data-testid="vault-decrypt-privkey-input"
+                rows={4}
+                value={privateKeyText}
+                onChange={(e) => {
+                  setPrivateKeyText(e.target.value);
+                  if (modalError) setModalError(null);
+                }}
+                className="w-full p-3 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white text-xs font-mono focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                placeholder={`Dán khóa bí mật ${kemLabel} dạng Base64 đã lưu khi mã hóa...`}
+                autoFocus
+              />
+            </>
+          ) : (
+            <>
+              <label className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-2">
+                Nhập mật khẩu giải mã
+              </label>
+              <div className="relative">
+                <LockClosedIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-secondary-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (modalError) setModalError(null);
+                  }}
+                  onKeyPress={(e) => e.key === 'Enter' && handleDecrypt()}
+                  className="w-full pl-10 pr-10 py-2 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Nhập mật khẩu mã hóa file"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-secondary-400 hover:text-secondary-600 dark:hover:text-secondary-300"
+                >
+                  {showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
+                </button>
+              </div>
+            </>
+          )}
           {modalError && (
             <p className="mt-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2">
               {modalError}
@@ -139,19 +192,19 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
         </div>
 
         {/* Actions */}
-        <div className="flex space-x-3 pt-4">
+        <div className="flex space-x-3 pt-2">
           <button
             onClick={handleClose}
-            className="flex-1 py-2 px-4 border border-secondary-300 dark:border-secondary-600 rounded-lg text-secondary-700 dark:text-secondary-300 hover:bg-secondary-50 dark:hover:bg-secondary-700 transition-colors duration-200"
+            className="flex-1 py-2 px-4 border border-secondary-300 dark:border-secondary-600 rounded-lg text-secondary-700 dark:text-secondary-300 hover:bg-secondary-50 dark:hover:bg-secondary-700 transition-colors duration-200 text-sm font-medium"
           >
             Hủy
           </button>
           <button
             onClick={handleDecrypt}
-            disabled={!password.trim() || isDecrypting}
+            disabled={!canSubmit || isDecrypting}
             className={clsx(
-              'flex-1 py-2 px-4 rounded-lg text-white font-medium transition-all duration-200',
-              !password.trim() || isDecrypting
+              'flex-1 py-2 px-4 rounded-lg text-white text-sm font-semibold transition-all duration-200',
+              !canSubmit || isDecrypting
                 ? 'bg-secondary-400 cursor-not-allowed'
                 : 'bg-primary-600 hover:bg-primary-700'
             )}
@@ -282,9 +335,12 @@ const FilesPage: React.FC = () => {
     fetchFiles(1, data.search, data.algorithm);
   };
 
-  const handleDecryptFile = async (fileId: string, password: string) => {
+  const handleDecryptFile = async (
+    fileId: string,
+    credentials: { password?: string; privateKey?: Uint8Array }
+  ) => {
     try {
-      const result = await FileService.downloadAndDecryptFile(fileId, { password });
+      const result = await FileService.downloadAndDecryptFile(fileId, credentials);
       
       // Download the decrypted file
       FileService.downloadFile(result.data, result.filename);
@@ -295,9 +351,11 @@ const FilesPage: React.FC = () => {
       const isCryptoFail =
         !raw ||
         error?.name === 'OperationError' ||
-        /operationerror|decrypt|authentication tag|invalid tag|invalid key/i.test(raw);
+        /operationerror|decrypt|authentication tag|invalid tag|invalid key|unwrap|hmac|integrity/i.test(raw);
       const friendly = isCryptoFail
-        ? 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag).'
+        ? credentials.privateKey
+          ? 'Sai khóa bí mật hoặc tệp đã bị thay đổi.'
+          : 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag).'
         : raw;
       toast.error(`Lỗi giải mã: ${friendly}`);
       throw error;

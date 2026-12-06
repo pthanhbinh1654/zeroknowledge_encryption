@@ -17,6 +17,8 @@ export interface SessionFile {
   type: 'encrypted' | 'signed';
   signature?: string;
   publicKey?: string;
+  useKeyWrap?: boolean;
+  keyWrapAlgorithm?: string;
   // Add MongoDB persistence fields
   _id?: string;
   user_id?: string;
@@ -364,6 +366,8 @@ class SessionFileManager {
           nonce: file.nonce,
           salt: file.salt,
           key_derivation_function: file.key_derivation_function,
+          useKeyWrap: Boolean(file.use_key_wrap || file.encryption_type === 'hybrid'),
+          keyWrapAlgorithm: file.key_wrap_algorithm || '',
           user_id: file.user_id,
           uploaded_at: file.uploaded_at,
           created_at: file.created_at,

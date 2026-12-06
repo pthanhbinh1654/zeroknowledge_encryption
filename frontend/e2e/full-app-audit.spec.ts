@@ -222,8 +222,8 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await expect(page.getByTestId('mode-badge')).toContainText('Vault:');
 
     // Dashboard System Health must show non-empty status values (not undefined/blank)
-    await expect(page.locator('body')).toContainText('Tình trạng hệ thống');
-    const healthSection = page.locator('h3:has-text("Tình trạng hệ thống")').locator('..');
+    await expect(page.locator('body')).toContainText(/System Health|Tình trạng hệ thống/i);
+    const healthSection = page.locator('h3', { hasText: /System Health|Tình trạng hệ thống/i }).locator('..');
     await expect(healthSection).not.toContainText('undefined');
     const healthBadges = healthSection.locator('span.rounded-full');
     await expect(healthBadges).toHaveCount(3);
@@ -232,27 +232,56 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
       expect(txt.length).toBeGreaterThan(0);
     }
 
-    // 3B. Upload encrypted file to Self-Hosted Vault from Crypto Lab
+    // 3B. Upload BOTH a Password file AND a Post-Quantum Hybrid (ML-KEM-1024) file to Self-Hosted Vault!
     const vaultPayload = `Vault round-trip payload ${uniqueSuffix} — Tiếng Việt 🔐`;
     const vaultSrcFile = testInfo.outputPath(`vault-doc-${uniqueSuffix}.txt`);
     await fs.writeFile(vaultSrcFile, vaultPayload, 'utf8');
 
+    const hybridPayload = `Hybrid ML-KEM-1024 Vault payload ${uniqueSuffix} 🔑`;
+    const hybridSrcFile = testInfo.outputPath(`hybrid-doc-${uniqueSuffix}.txt`);
+    await fs.writeFile(hybridSrcFile, hybridPayload, 'utf8');
+
     await page.goto('/lab');
+    // Hybrid ML-KEM-1024 -> Save to Vault (regression test for BUG-001/002!)
+    await page.getByTestId('encrypt-file-input').setInputFiles(hybridSrcFile);
+    await page.getByTestId('mode-hybrid').click();
+    await page.getByTestId('generate-kem-btn').click();
+    await page.getByTestId('encrypt-submit-btn').click();
+    await expect(page.getByTestId('encrypt-result-card')).toBeVisible();
+    const hybridPrivKey = await page.getByTestId('generated-kem-privkey-text').inputValue();
+    await page.getByRole('button', { name: /Save Encrypted Copy to Self-Hosted Vault/i }).click();
+    await expect(page.locator('body')).toContainText(/Saved encrypted ciphertext|Đã lưu bản mã/i);
+
+    // Password file -> Save to Vault
+    await page.getByTestId('mode-password').click();
     await page.getByTestId('encrypt-file-input').setInputFiles(vaultSrcFile);
     await page.getByTestId('kdf-select').selectOption('PBKDF2');
     await page.getByTestId('encrypt-password-input').fill('VaultFilePass!2026');
     await page.getByTestId('encrypt-submit-btn').click();
     await expect(page.getByTestId('encrypt-result-card')).toBeVisible();
-
     await page.getByRole('button', { name: /Save Encrypted Copy to Self-Hosted Vault/i }).click();
     await expect(page.locator('body')).toContainText(/Saved encrypted ciphertext|Đã lưu bản mã/i);
 
-    // 3C. Manage file in Vault (/vault): verify listed, Decrypt, Download Encrypted, Rename, Delete!
+    // 3C. Manage files in Vault (/vault): decrypt Hybrid file with Private Key AND Password file with password!
     await page.goto('/vault');
+    await expect(page.locator('table')).toContainText(`hybrid-doc-${uniqueSuffix}.txt`);
     await expect(page.locator('table')).toContainText(`vault-doc-${uniqueSuffix}.txt`);
 
-    // Decrypt & download from Vault modal
-    await page.locator('button[title="Giải mã và tải xuống"]').first().click();
+    // Decrypt Hybrid ML-KEM-1024 file via auto-detected Private Key textarea!
+    const hybridRow = page.locator('table tbody tr', { hasText: `hybrid-doc-${uniqueSuffix}.txt` });
+    await hybridRow.locator('button[title="Giải mã và tải xuống"]').click();
+    await expect(page.getByTestId('vault-decrypt-privkey-input')).toBeVisible();
+    await page.getByTestId('vault-decrypt-privkey-input').fill(hybridPrivKey);
+    const hybridDecPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Giải mã và tải xuống' }).click();
+    const hybridDec = await hybridDecPromise;
+    const hybridDecPath = testInfo.outputPath(`vault-hybrid-dec-${hybridDec.suggestedFilename()}`);
+    await hybridDec.saveAs(hybridDecPath);
+    expect(await fs.readFile(hybridDecPath, 'utf8')).toBe(hybridPayload);
+
+    // Decrypt Password file from Vault modal
+    const pwRow = page.locator('table tbody tr', { hasText: `vault-doc-${uniqueSuffix}.txt` });
+    await pwRow.locator('button[title="Giải mã và tải xuống"]').click();
     await page.getByPlaceholder('Nhập mật khẩu mã hóa file').fill('VaultFilePass!2026');
     const vaultDecPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Giải mã và tải xuống' }).click();
@@ -263,7 +292,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     // Download encrypted copy from Vault -> must be non-empty!
     const vaultEncDlPromise = page.waitForEvent('download');
-    await page.locator('button[title="Tải xuống file đã mã hóa"]').first().click();
+    await pwRow.locator('button[title="Tải xuống file đã mã hóa"]').click();
     const vaultEncDl = await vaultEncDlPromise;
     const vaultEncPath = testInfo.outputPath(`vault-enc-${vaultEncDl.suggestedFilename()}`);
     await vaultEncDl.saveAs(vaultEncPath);
@@ -271,7 +300,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     expect(encStat.size).toBeGreaterThan(20);
 
     // Rename file in Vault
-    await page.locator('button[title="Đổi tên file"]').first().click();
+    await pwRow.locator('button[title="Đổi tên file"]').click();
     const renameInput = page.locator('table input[type="text"]').first();
     await renameInput.fill(`renamed-doc-${uniqueSuffix}.txt`);
     await renameInput.press('Enter');
@@ -279,52 +308,56 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     // Delete file in Vault -> must persist deleted after page reload!
     page.once('dialog', (dialog) => dialog.accept());
-    await page.locator('button[title="Xóa file"]').first().click();
+    await page
+      .locator('table tbody tr', { hasText: `renamed-doc-${uniqueSuffix}.txt` })
+      .locator('button[title="Xóa file"]')
+      .click();
     await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
     await page.reload();
     await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
 
-    // 3D. Profile page renders cleanly
+    // 3D. Profile page renders cleanly (bilingual & real status)
     await page.goto('/profile');
     await expect(page.locator('body')).toContainText(email);
-    await expect(page.locator('body')).toContainText('Đã xác thực');
+    await expect(page.locator('body')).toContainText(/Verified|Đã xác thực/i);
 
-    // 3E. Settings page: Update Profile, Toggle 2FA, Change Password, Toggle Notifications
+    // 3E. Settings page: Update Profile, Toggle 2FA, Change Password, Toggle Notifications, Preferences
     await page.goto('/settings');
-    await expect(page.locator('h1')).toContainText('Cài đặt');
+    await expect(page.locator('h1')).toContainText(/Profile Settings|Cài đặt Hồ sơ/i);
 
     // Update username
     const updatedUsername = `${username}_v2`;
     const usernameInput = page.locator('form input[type="text"]').first();
     await usernameInput.fill(updatedUsername);
-    await page.getByRole('button', { name: 'Cập nhật thông tin' }).click();
-    await expect(page.locator('body')).toContainText('Cập nhật thông tin thành công');
+    await page.getByRole('button', { name: /Save Profile|Cập nhật thông tin/i }).click();
+    await expect(page.locator('body')).toContainText(/Profile updated successfully|Cập nhật thông tin thành công/i);
 
     // Security tab: Toggle 2FA ON then OFF, Change Password
-    await page.getByRole('button', { name: 'Bảo mật' }).click();
-    const twoFaToggle = page.locator('h3:has-text("Xác thực 2 yếu tố")').locator('../..').locator('button');
+    await page.getByRole('button', { name: /Security & 2FA|Bảo mật & 2FA/i }).click();
+    const twoFaToggle = page.getByTestId('toggle-2fa-btn');
     await twoFaToggle.click();
-    await expect(page.locator('body')).toContainText('Đã bật xác thực 2 yếu tố');
+    await expect(page.locator('body')).toContainText(/Two-factor authentication enabled|Đã bật xác thực 2 yếu tố/i);
     await twoFaToggle.click();
-    await expect(page.locator('body')).toContainText('Đã tắt xác thực 2 yếu tố');
+    await expect(page.locator('body')).toContainText(/Two-factor authentication disabled|Đã tắt xác thực 2 yếu tố/i);
 
     // Change Password
     const pwInputs = page.locator('form input[type="password"]');
     await pwInputs.nth(0).fill(initialPass);
     await pwInputs.nth(1).fill(updatedPass);
     await pwInputs.nth(2).fill(updatedPass);
-    await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();
-    await expect(page.locator('body')).toContainText('Đổi mật khẩu thành công');
+    await page.getByRole('button', { name: /Update Password|Đổi mật khẩu/i }).click();
+    await expect(page.locator('body')).toContainText(/Password changed successfully|Đổi mật khẩu thành công/i);
 
     // Notifications tab: Toggle first switch and verify visual class actually flips!
-    await page.getByRole('button', { name: 'Thông báo' }).click();
-    const firstNotifToggle = page
-      .locator('p:has-text("Thông báo đăng nhập")')
-      .locator('../..')
-      .locator('button');
+    await page.getByRole('button', { name: /Notifications|Thông báo/i }).click();
+    const firstNotifToggle = page.getByTestId('notif-toggle-email_enabled');
     const classBefore = (await firstNotifToggle.getAttribute('class')) || '';
     await firstNotifToggle.click();
     await expect(firstNotifToggle).not.toHaveAttribute('class', classBefore);
+
+    // Preferences tab: real working language & theme controls (no "coming soon" placeholder!)
+    await page.getByRole('button', { name: /Preferences|Giao diện & Ngôn ngữ/i }).click();
+    await expect(page.locator('body')).toContainText(/Appearance & Language|Giao diện & Ngôn ngữ/i);
 
     // Logout and test Forgot Password -> Dev OTP -> Reset Password -> Login with reset password!
     await page.getByTitle(/Sign out|Đăng xuất/i).click();

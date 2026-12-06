@@ -636,7 +636,12 @@ export class ZeroKnowledgeCryptoService {
     }
 
     let key: Uint8Array;
-    if (metadata.useKeyWrap && privateKey) {
+    if (metadata.useKeyWrap) {
+      if (!privateKey || privateKey.length === 0) {
+        throw new Error(
+          `This file is protected with ${metadata.keyWrapAlgorithm || 'Hybrid'} key wrapping and requires the recipient Private Key.`
+        );
+      }
       if (!metadata.wrappedKey) {
         throw new Error('Missing wrappedKey in metadata');
       }
