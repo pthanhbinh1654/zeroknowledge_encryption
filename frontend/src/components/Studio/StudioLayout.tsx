@@ -1,10 +1,10 @@
 import React from 'react';
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import {
+  PaperAirplaneIcon,
+  InboxArrowDownIcon,
   LockClosedIcon,
-  LockOpenIcon,
-  KeyIcon,
-  ServerStackIcon,
+  BeakerIcon,
   ShieldCheckIcon,
   ArrowRightOnRectangleIcon,
 } from '@heroicons/react/24/outline';
@@ -18,10 +18,10 @@ const StudioLayout: React.FC = () => {
   const { lang, toggleLang, t } = useLanguage();
 
   const navItems = [
-    { to: '/', end: true, label: t('Encrypt', 'Mã hóa'), icon: LockClosedIcon },
-    { to: '/decrypt', end: false, label: t('Decrypt & Inspect', 'Giải mã & Kiểm tra'), icon: LockOpenIcon },
-    { to: '/keys', end: false, label: t('Keys, Sign & Benchmark', 'Khóa, Ký số & Đo PQC'), icon: KeyIcon },
-    { to: '/vault', end: false, label: t('Self-Hosted Vault', 'Kho lưu trữ Vault'), icon: ServerStackIcon },
+    { to: '/', end: true, label: t('Send Secret', 'Gửi Mật'), icon: PaperAirplaneIcon },
+    { to: '/request', end: false, label: t('Request Files', 'Nhận Tệp Kín'), icon: InboxArrowDownIcon },
+    { to: '/offline', end: false, label: t('Offline File (.html)', 'Tệp Offline (.html)'), icon: LockClosedIcon },
+    { to: '/lab', end: false, label: t('Crypto Lab', 'Phòng Lab'), icon: BeakerIcon },
   ];
 
   return (
@@ -35,10 +35,13 @@ const StudioLayout: React.FC = () => {
             </div>
             <div className="leading-tight truncate">
               <div className="font-bold text-base tracking-tight text-secondary-900 dark:text-white">
-                ZK-PQC Studio
+                ZK-PQC Handoff
               </div>
               <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                {t('100% Browser-Side · NIST FIPS 203/204', '100% Trên Trình Duyệt · Chuẩn NIST FIPS 203/204')}
+                {t(
+                  'Zero-Knowledge Secure Handoff · Browser Encrypted',
+                  'Giao Nhận Mật Zero-Knowledge · Mã Hóa 100% Trình Duyệt'
+                )}
               </div>
             </div>
           </Link>

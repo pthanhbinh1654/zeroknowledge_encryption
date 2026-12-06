@@ -11,6 +11,13 @@ import StudioLayout from './components/Studio/StudioLayout';
 import LoadingSpinner from './components/UI/LoadingSpinner';
 
 // Code-split routes for fast initial load
+const SendDropPage = lazy(() => import('./pages/SendDropPage'));
+const OpenDropPage = lazy(() => import('./pages/OpenDropPage'));
+const RequestDropzonePage = lazy(() => import('./pages/RequestDropzonePage'));
+const SubmitDropzonePage = lazy(() => import('./pages/SubmitDropzonePage'));
+const OfflineVaultPage = lazy(() => import('./pages/OfflineVaultPage'));
+const CryptoLabPage = lazy(() => import('./pages/CryptoLabPage'));
+
 const StudioEncryptPage = lazy(() => import('./pages/StudioEncryptPage'));
 const StudioDecryptPage = lazy(() => import('./pages/StudioDecryptPage'));
 const StudioKeysBenchmarkPage = lazy(() => import('./pages/StudioKeysBenchmarkPage'));
@@ -65,9 +72,17 @@ const App: React.FC = () => {
                   <Route path="/forgot-password" element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
                   <Route path="/reset-password" element={<PublicRoute><ResetPasswordPage /></PublicRoute>} />
 
-                  {/* Local-First Zero-Knowledge PQC Studio (No login required!) */}
+                  {/* Zero-Knowledge Secure Handoff & Crypto Lab (No login required!) */}
                   <Route path="/" element={<StudioLayout />}>
-                    <Route index element={<StudioEncryptPage />} />
+                    <Route index element={<SendDropPage />} />
+                    <Route path="send" element={<SendDropPage />} />
+                    <Route path="s/:dropId" element={<OpenDropPage />} />
+                    <Route path="request" element={<RequestDropzonePage />} />
+                    <Route path="r/:requestId" element={<SubmitDropzonePage />} />
+                    <Route path="offline" element={<OfflineVaultPage />} />
+                    <Route path="lab" element={<CryptoLabPage />} />
+
+                    {/* Power-User Crypto Lab direct routes */}
                     <Route path="encrypt" element={<StudioEncryptPage />} />
                     <Route path="advanced" element={<Navigate to="/encrypt" replace />} />
                     <Route path="decrypt" element={<StudioDecryptPage />} />

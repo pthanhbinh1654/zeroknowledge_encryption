@@ -41,3 +41,5 @@ export type {
 export * from './advanced_features';
 export * from './zkenc_format';
 export * from './pqc_benchmark';
+export * from './handoff_crypto';
+export * from './self_decrypting_html';

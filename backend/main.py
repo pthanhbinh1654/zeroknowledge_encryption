@@ -13,6 +13,7 @@ from app.api.auth import router as auth_router
 from app.api.crypto import router as crypto_router
 from app.api.dashboard import router as dashboard_router
 from app.api.encrypted_file import router as encrypted_file_router
+from app.api.handoff import router as handoff_router
 from app.api.security import router as security_router
 from app.api.user import router as user_router
 from app.core.config import settings
@@ -83,13 +84,20 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["*"],
-    expose_headers=["X-File-Metadata", "X-Zero-Knowledge", "Content-Disposition"],
+    expose_headers=[
+        "X-File-Metadata",
+        "X-Zero-Knowledge",
+        "X-Drop-Burned",
+        "X-Downloads-Remaining",
+        "Content-Disposition",
+    ],
     max_age=3600,
 )
 
 app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(user_router, prefix="/api/user", tags=["User"])
 app.include_router(encrypted_file_router, prefix="/api/encrypted", tags=["Encrypted Files"])
+app.include_router(handoff_router, prefix="/api/handoff", tags=["Zero-Knowledge Handoff"])
 app.include_router(analytics_router, prefix="/api/analytics", tags=["Analytics"])
 app.include_router(dashboard_router, prefix="/api/dashboard", tags=["Dashboard"])
 app.include_router(crypto_router, prefix="/api/crypto", tags=["Cryptography"])

@@ -10,7 +10,7 @@ test.describe('ZK-PQC Studio Real Browser E2E Flows', () => {
     const srcFilePath = testInfo.outputPath('sample-unicode.txt');
     await fs.writeFile(srcFilePath, originalText, 'utf8');
 
-    await page.goto('/');
+    await page.goto('/encrypt');
     await expect(page.getByTestId('mode-badge')).toContainText('Local-Only Mode');
 
     // Verify EN <-> VI language toggle works cleanly
@@ -73,7 +73,7 @@ test.describe('ZK-PQC Studio Real Browser E2E Flows', () => {
     const srcPath = testInfo.outputPath('pqc-contract.txt');
     await fs.writeFile(srcPath, payload, 'utf8');
 
-    await page.goto('/');
+    await page.goto('/encrypt');
     await page.getByTestId('encrypt-file-input').setInputFiles(srcPath);
     await page.getByTestId('mode-hybrid').click();
     await page.getByTestId('cipher-select').selectOption('XChaCha20-Poly1305');

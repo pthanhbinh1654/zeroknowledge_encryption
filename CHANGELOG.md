@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0] — Zero-Knowledge Secure Handoff UX Pivot
+
+### Added
+- **📤 One-Time Self-Destructing Secret Drops (`/`, `/send`, `/s/:dropId#<key>`):** Send files or secret text (`.env`, API keys, passwords) encrypted in-browser (`AES-256-GCM`) with the decryption key stored exclusively in the URL `#fragment` (never sent to the server), optional PIN protection, optional `ML-DSA-65` tamper seal, and automatic server-side burn (`410 Gone`) after the final download.
+- **📥 Post-Quantum Secure Receive Dropzone (`/request`, `/r/:requestId`):** Generate a 1-click receive link backed by an automatic browser-generated `ML-KEM-1024` (NIST FIPS 203) keypair. Senders drag-and-drop files without seeing any cryptographic keys; their browser encrypts directly to the owner's public key before upload, and the owner decrypts & saves locally in 1 click.
+- **🧳 Portable Offline Self-Decrypting Vault (`.locked.html`, `/offline`):** Package any file or auto-zipped folder + password + optional note/hint into a single standalone `.locked.html` file with strict `CSP: default-src 'none'` and zero-dependency native Web Crypto API (`PBKDF2-SHA256` 200k + `AES-256-GCM` + `SHA-256`) unlock UI — double-click via `file://` completely offline forever.
+- **🔬 Crypto Lab (`/lab`):** Organizes power-user tools (`.zkenc v1` encrypt/decrypt/inspect, `ML-KEM-1024`/`ML-DSA-65/87` key tools, live PQC benchmark, and Self-Hosted Vault) cleanly outside the primary everyday flows.
+- **Backend `/api/handoff` Blind Relay Endpoints & Full-Stack E2E Tests:** Added `backend/app/api/handoff.py`, `backend/tests/test_handoff_api.py` (16 total backend tests), `handoff-and-offline-html.test.ts` (79 total Vitest tests), Vite dev/preview `/api` proxy, and `frontend/e2e/handoff-e2e.spec.ts` (6 real-Chrome Playwright E2E flows including opening `.locked.html` directly over `file://`).
+
 ## [1.0.0] — Revamp Release
 
 ### Added
