@@ -55,20 +55,61 @@ const StudioKeysBenchmarkPage: React.FC = () => {
     }
   };
 
+  const EXPECTED_SIGN_KEY_BYTES: Record<
+    'Dilithium3' | 'Dilithium5' | 'Ed25519',
+    { priv: number; pub: number }
+  > = {
+    Dilithium3: { priv: 4032, pub: 1952 },
+    Dilithium5: { priv: 4896, pub: 2592 },
+    Ed25519: { priv: 32, pub: 32 },
+  };
+
+  const handleQuickGenerateSignKey = async () => {
+    try {
+      const kp = await ZeroKnowledgeEncryption.generateKeyPair(signAlgo);
+      setSignPrivKey(ZeroKnowledgeEncryption.arrayBufferToBase64(kp.privateKey));
+      setSignPubKey(ZeroKnowledgeEncryption.arrayBufferToBase64(kp.publicKey));
+      setDetachedSig('');
+      setVerifyStatus(null);
+      toast.success(
+        t(
+          `Generated ${signAlgo} signing keypair and filled fields!`,
+          `Đã tạo & điền sẵn cặp khóa ký ${signAlgo}!`
+        )
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Key generation failed');
+    }
+  };
+
   const handleSignFile = async () => {
     if (!signFile || !signPrivKey.trim()) {
       toast.error(t('Select a file and provide a signing private key', 'Chọn tệp và nhập khóa bí mật ký số'));
       return;
     }
     try {
-      const data = new Uint8Array(await signFile.arrayBuffer());
       const priv = ZeroKnowledgeEncryption.base64ToArrayBuffer(signPrivKey.trim());
+      const expected = EXPECTED_SIGN_KEY_BYTES[signAlgo].priv;
+      if (priv.byteLength !== expected) {
+        toast.error(
+          t(
+            `Wrong key for ${signAlgo}: expected ${expected} B private key, got ${priv.byteLength} B. (Did you paste a Kyber/X25519 encryption key? Click "Generate Signing Key" above.)`,
+            `Sai loại khóa cho ${signAlgo}: cần khóa bí mật ${expected} byte, nhưng khóa bạn dán dài ${priv.byteLength} byte. (Có thể bạn dán nhầm khóa mã hóa Kyber/X25519 — hãy bấm nút "Tạo khóa ký nhanh" ở trên.)`
+          )
+        );
+        return;
+      }
+      const data = new Uint8Array(await signFile.arrayBuffer());
       const sig = await ZeroKnowledgeEncryption.sign(data, priv, signAlgo);
       setDetachedSig(ZeroKnowledgeEncryption.arrayBufferToBase64(sig));
       setVerifyStatus(null);
       toast.success(t(`Signed with ${signAlgo} (${sig.byteLength} bytes)`, `Đã ký bằng ${signAlgo} (${sig.byteLength} byte)`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Signing failed');
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : t('Signing failed — check your Base64 private key', 'Ký thất bại — kiểm tra lại khóa bí mật Base64')
+      );
     }
   };
 
@@ -78,8 +119,19 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       return;
     }
     try {
-      const data = new Uint8Array(await signFile.arrayBuffer());
       const pub = ZeroKnowledgeEncryption.base64ToArrayBuffer(signPubKey.trim());
+      const expectedPub = EXPECTED_SIGN_KEY_BYTES[signAlgo].pub;
+      if (pub.byteLength !== expectedPub) {
+        setVerifyStatus(false);
+        toast.error(
+          t(
+            `Wrong public key for ${signAlgo}: expected ${expectedPub} B, got ${pub.byteLength} B.`,
+            `Sai khóa công khai cho ${signAlgo}: cần ${expectedPub} byte, nhưng khóa bạn dán dài ${pub.byteLength} byte.`
+          )
+        );
+        return;
+      }
+      const data = new Uint8Array(await signFile.arrayBuffer());
       const sig = ZeroKnowledgeEncryption.base64ToArrayBuffer(detachedSig.trim());
       const ok = await ZeroKnowledgeEncryption.verify(data, sig, pub, signAlgo);
       setVerifyStatus(ok);
@@ -90,7 +142,11 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       }
     } catch (err) {
       setVerifyStatus(false);
-      toast.error(err instanceof Error ? err.message : 'Verification failed');
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : t('Verification failed — invalid Base64 key or signature', 'Xác minh thất bại — khóa hoặc chữ ký không hợp lệ')
+      );
     }
   };
 
@@ -225,19 +281,29 @@ const StudioKeysBenchmarkPage: React.FC = () => {
 
         {/* Detached Sign & Verify */}
         <section className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-base">
               {t('Detached File Sign & Verify', 'Ký số & Xác minh tệp tách biệt')}
             </h2>
-            <select
-              value={signAlgo}
-              onChange={(e) => setSignAlgo(e.target.value as 'Dilithium3' | 'Dilithium5' | 'Ed25519')}
-              className="rounded-md border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-2 py-1 text-xs"
-            >
-              <option value="Dilithium3">ML-DSA-65 (Dilithium3)</option>
-              <option value="Dilithium5">ML-DSA-87 (Dilithium5)</option>
-              <option value="Ed25519">Ed25519</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                value={signAlgo}
+                onChange={(e) => setSignAlgo(e.target.value as 'Dilithium3' | 'Dilithium5' | 'Ed25519')}
+                className="rounded-md border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-2 py-1 text-xs"
+              >
+                <option value="Dilithium3">ML-DSA-65 (Dilithium3)</option>
+                <option value="Dilithium5">ML-DSA-87 (Dilithium5)</option>
+                <option value="Ed25519">Ed25519</option>
+              </select>
+              <button
+                type="button"
+                data-testid="quick-sign-keygen-btn"
+                onClick={handleQuickGenerateSignKey}
+                className="px-2.5 py-1 rounded-md bg-primary-50 dark:bg-primary-950/60 border border-primary-200 dark:border-primary-800 text-primary-700 dark:text-primary-300 text-xs font-semibold hover:bg-primary-100 dark:hover:bg-primary-900/50"
+              >
+                {t('Generate Signing Key', 'Tạo khóa ký nhanh')}
+              </button>
+            </div>
           </div>
 
           <input

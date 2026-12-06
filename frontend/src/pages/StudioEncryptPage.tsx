@@ -2,8 +2,11 @@ import React, { useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
+  ClipboardDocumentIcon,
   CloudArrowUpIcon,
   DocumentIcon,
+  EyeIcon,
+  EyeSlashIcon,
   FolderIcon,
   KeyIcon,
   LockClosedIcon,
@@ -51,6 +54,7 @@ const StudioEncryptPage: React.FC = () => {
   const [algorithm, setAlgorithm] = useState<SymmetricAlgorithm>('AES-256-GCM');
   const [kdf, setKdf] = useState<'Argon2id' | 'PBKDF2' | 'Scrypt'>('Argon2id');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   // Hybrid key wrap (X25519 / ML-KEM-1024)
   const [kemAlgorithm, setKemAlgorithm] = useState<'Kyber1024' | 'X25519'>('Kyber1024');
@@ -73,10 +77,23 @@ const StudioEncryptPage: React.FC = () => {
     setOutcome(null);
   };
 
-  const handleGeneratePassword = () => {
+  const handleGeneratePassword = async () => {
     const generated = ZeroKnowledgeUtils.generateRandomPassword(20);
     setPassword(generated);
-    toast.success(t('Generated 20-char CSPRNG password', 'Đã tạo mật khẩu ngẫu nhiên 20 ký tự'));
+    setShowPassword(true);
+    try {
+      await navigator.clipboard.writeText(generated);
+      toast.success(
+        t(
+          'Generated & copied 20-char password — save it before encrypting!',
+          'Đã tạo & sao chép mật khẩu 20 ký tự — hãy lưu lại ngay!'
+        )
+      );
+    } catch {
+      toast.success(
+        t('Generated 20-char password (shown below)', 'Đã tạo mật khẩu 20 ký tự (đang hiện bên dưới)')
+      );
+    }
   };
 
   const handleGenerateKemPair = async () => {
@@ -441,51 +458,136 @@ const StudioEncryptPage: React.FC = () => {
 
             {protectionMode === 'password' ? (
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <label className="text-xs font-semibold">
                     {t('Encryption Password', 'Mật khẩu mã hóa')}
                   </label>
+                  <div className="flex items-center gap-3">
+                    {password && (
+                      <button
+                        type="button"
+                        data-testid="copy-encrypt-password-btn"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(password);
+                            toast.success(t('Password copied!', 'Đã sao chép mật khẩu!'));
+                          } catch {
+                            toast.error(t('Could not copy automatically', 'Không tự sao chép được'));
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                      >
+                        <ClipboardDocumentIcon className="h-3.5 w-3.5" />
+                        {t('Copy', 'Sao chép')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="generate-password-btn"
+                      onClick={handleGeneratePassword}
+                      className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline"
+                    >
+                      {t('Generate strong password', 'Sinh mật khẩu mạnh')}
+                    </button>
+                  </div>
+                </div>
+                <div className="relative">
+                  <input
+                    data-testid="encrypt-password-input"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t('Enter password (never sent to any server)', 'Nhập mật khẩu (không gửi lên server)')}
+                    className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 pl-3 pr-10 py-2 text-sm font-mono"
+                  />
                   <button
                     type="button"
-                    onClick={handleGeneratePassword}
-                    className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline"
+                    data-testid="toggle-encrypt-password-visibility"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-800 dark:hover:text-secondary-200"
                   >
-                    {t('Generate strong password', 'Sinh mật khẩu mạnh')}
+                    {showPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                   </button>
                 </div>
-                <input
-                  data-testid="encrypt-password-input"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t('Enter password (never sent to any server)', 'Nhập mật khẩu (không gửi lên server)')}
-                  className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
-                />
               </div>
             ) : (
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold">
-                    {t('Recipient Public Key (Base64)', 'Khóa công khai người nhận (Base64)')}
-                  </label>
-                  <button
-                    type="button"
-                    data-testid="generate-kem-btn"
-                    onClick={handleGenerateKemPair}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
-                  >
-                    <KeyIcon className="h-3.5 w-3.5" />
-                    {t(`Generate ${kemAlgorithm} Keypair`, `Tạo cặp khóa ${kemAlgorithm}`)}
-                  </button>
+              <div className="space-y-3">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-semibold">
+                      {t('Recipient Public Key (Base64)', 'Khóa công khai người nhận (Base64)')}
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="generate-kem-btn"
+                      onClick={handleGenerateKemPair}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+                    >
+                      <KeyIcon className="h-3.5 w-3.5" />
+                      {t(`Generate ${kemAlgorithm} Keypair`, `Tạo cặp khóa ${kemAlgorithm}`)}
+                    </button>
+                  </div>
+                  <textarea
+                    data-testid="recipient-pubkey-input"
+                    rows={3}
+                    value={recipientPublicKey}
+                    onChange={(e) => setRecipientPublicKey(e.target.value)}
+                    placeholder={t('Paste Base64 public key or click Generate above', 'Dán khóa công khai Base64 hoặc nhấn Tạo cặp khóa ở trên')}
+                    className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-xs font-mono"
+                  />
                 </div>
-                <textarea
-                  data-testid="recipient-pubkey-input"
-                  rows={3}
-                  value={recipientPublicKey}
-                  onChange={(e) => setRecipientPublicKey(e.target.value)}
-                  placeholder={t('Paste Base64 public key or click Generate above', 'Dán khóa công khai Base64 hoặc nhấn Tạo cặp khóa ở trên')}
-                  className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-xs font-mono"
-                />
+
+                {ephemeralKemPair && (
+                  <div
+                    data-testid="ephemeral-kem-privkey-box"
+                    className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                        {t(
+                          `Generated ${ephemeralKemPair.algorithm} Private Key (${ephemeralKemPair.privateKey.byteLength} B) — save now to decrypt!`,
+                          `Khóa bí mật ${ephemeralKemPair.algorithm} vừa tạo (${ephemeralKemPair.privateKey.byteLength} B) — lưu lại để giải mã!`
+                        )}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(
+                              ZeroKnowledgeEncryption.arrayBufferToBase64(ephemeralKemPair.privateKey)
+                            );
+                            toast.success(t('Private key copied!', 'Đã sao chép khóa bí mật!'));
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white dark:bg-secondary-800 border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                        >
+                          <ClipboardDocumentIcon className="h-3.5 w-3.5" />
+                          {t('Copy', 'Sao chép')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadBlob(
+                              ZeroKnowledgeEncryption.arrayBufferToBase64(ephemeralKemPair.privateKey),
+                              `${ephemeralKemPair.algorithm}_private_key.txt`,
+                              'text/plain'
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                        >
+                          <ArrowDownTrayIcon className="h-3.5 w-3.5" />
+                          {t('Save .txt', 'Lưu file khóa')}
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      readOnly
+                      rows={2}
+                      value={ZeroKnowledgeEncryption.arrayBufferToBase64(ephemeralKemPair.privateKey)}
+                      className="w-full rounded border border-amber-200 dark:border-amber-800 bg-white dark:bg-secondary-950 p-2 font-mono text-[11px]"
+                    />
+                  </div>
+                )}
               </div>
             )}
 

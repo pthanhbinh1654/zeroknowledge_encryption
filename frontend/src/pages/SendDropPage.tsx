@@ -207,8 +207,9 @@ const SendDropPage: React.FC = () => {
           </div>
 
           {inputMode === 'file' ? (
-            <div>
+            <div key="send-mode-file">
               <input
+                key="drop-file-input"
                 ref={fileInputRef}
                 data-testid="drop-file-input"
                 type="file"
@@ -227,7 +228,7 @@ const SendDropPage: React.FC = () => {
                 <DocumentIcon className="h-9 w-9 mx-auto text-secondary-400 mb-2" />
                 {file ? (
                   <div>
-                    <div className="font-semibold text-primary-600 dark:text-primary-400">{file.name}</div>
+                    <div className="font-semibold text-primary-600 dark:text-primary-400 break-all">{file.name}</div>
                     <div className="text-xs text-secondary-500 mt-0.5">
                       {ZeroKnowledgeEncryption.formatFileSize(file.size)}
                     </div>
@@ -245,8 +246,9 @@ const SendDropPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div key="send-mode-text" className="space-y-3">
               <input
+                key="drop-text-title"
                 type="text"
                 data-testid="drop-text-title"
                 value={secretTitle}

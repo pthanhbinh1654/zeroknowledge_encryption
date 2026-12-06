@@ -3,7 +3,10 @@ import JSZip from 'jszip';
 import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
+  ClipboardDocumentIcon,
   DocumentIcon,
+  EyeIcon,
+  EyeSlashIcon,
   FolderIcon,
   LockClosedIcon,
   ShieldCheckIcon,
@@ -22,6 +25,7 @@ const OfflineVaultPage: React.FC = () => {
 
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [senderNote, setSenderNote] = useState('');
   const [passwordHint, setPasswordHint] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
@@ -199,26 +203,61 @@ const OfflineVaultPage: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold">{t('Unlock Password', 'Mật khẩu mở két')}</label>
+              <div className="flex items-center gap-3">
+                {password && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(password);
+                        toast.success(t('Password copied!', 'Đã sao chép mật khẩu!'));
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium"
+                  >
+                    <ClipboardDocumentIcon className="h-3.5 w-3.5" />
+                    {t('Copy', 'Chép')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const pw = ZeroKnowledgeUtils.generateRandomPassword(18);
+                    setPassword(pw);
+                    setShowPassword(true);
+                    try {
+                      await navigator.clipboard.writeText(pw);
+                      toast.success(t('Generated & copied strong password', 'Đã sinh & sao chép mật khẩu mạnh'));
+                    } catch {
+                      toast.success(t('Generated strong password', 'Đã sinh mật khẩu mạnh'));
+                    }
+                  }}
+                  className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-medium"
+                >
+                  {t('Generate', 'Tạo mật khẩu')}
+                </button>
+              </div>
+            </div>
+            <div className="relative">
+              <input
+                data-testid="offline-password-input"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t('Strong password', 'Nhập mật khẩu mạnh')}
+                className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 pl-3 pr-10 py-2 text-sm font-mono"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  const pw = ZeroKnowledgeUtils.generateRandomPassword(18);
-                  setPassword(pw);
-                  toast.success(t('Generated strong password', 'Đã sinh mật khẩu mạnh'));
-                }}
-                className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-medium"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-800 dark:hover:text-secondary-200"
               >
-                {t('Generate', 'Tạo mật khẩu')}
+                {showPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
               </button>
             </div>
-            <input
-              data-testid="offline-password-input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t('Strong password', 'Nhập mật khẩu mạnh')}
-              className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
-            />
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1.5">

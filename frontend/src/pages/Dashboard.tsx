@@ -231,27 +231,45 @@ const Dashboard: React.FC = () => {
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-3 sm:space-y-0">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-secondary-900 dark:text-white">
             Dashboard
           </h1>
-          <p className="text-sm sm:text-base text-secondary-600 dark:text-secondary-400">
+          <p className="text-sm text-secondary-600 dark:text-secondary-400">
             Chào mừng trở lại, {user?.username || 'User'}!
           </p>
         </div>
-        <div className="flex flex-col xs:flex-row space-y-2 xs:space-y-0 xs:space-x-3">
+        <div className="flex flex-wrap gap-2">
           <Link
-            to="/encrypt"
-            className="px-3 sm:px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-center text-sm sm:text-base"
+            to="/"
+            className="px-3 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-xs sm:text-sm font-medium"
           >
-            Mã hóa File
+            Gửi Mật
           </Link>
           <Link
-            to="/files"
-            className="px-3 sm:px-4 py-2 bg-secondary-600 text-white rounded-lg hover:bg-secondary-700 transition-colors text-center text-sm sm:text-base"
+            to="/vault"
+            className="px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-xs sm:text-sm font-medium"
           >
-            Quản lý File
+            Kho Vault
+          </Link>
+          <Link
+            to="/lab"
+            className="px-3 py-2 border border-secondary-300 dark:border-secondary-700 text-secondary-800 dark:text-secondary-200 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors text-xs sm:text-sm font-medium"
+          >
+            Phòng Lab
+          </Link>
+          <Link
+            to="/profile"
+            className="px-3 py-2 border border-secondary-300 dark:border-secondary-700 text-secondary-800 dark:text-secondary-200 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors text-xs sm:text-sm font-medium"
+          >
+            Hồ sơ
+          </Link>
+          <Link
+            to="/settings"
+            className="px-3 py-2 border border-secondary-300 dark:border-secondary-700 text-secondary-800 dark:text-secondary-200 rounded-lg hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors text-xs sm:text-sm font-medium"
+          >
+            Cài đặt & 2FA
           </Link>
         </div>
       </div>

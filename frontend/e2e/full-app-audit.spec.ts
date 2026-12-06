@@ -16,6 +16,17 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await fs.writeFile(camelliaFile, camelliaText, 'utf8');
 
     await page.goto('/lab');
+    // Verify generated password is immediately visible (type="text") + copyable (BUG-005)
+    await page.getByTestId('generate-password-btn').click();
+    await expect(page.getByTestId('encrypt-password-input')).toHaveAttribute('type', 'text');
+    await expect(page.getByTestId('copy-encrypt-password-btn')).toBeVisible();
+
+    // Verify Hybrid Kyber1024 keygen immediately reveals Private Key + Save box before encrypting (BUG-004)
+    await page.getByTestId('mode-hybrid').click();
+    await page.getByTestId('generate-kem-btn').click();
+    await expect(page.getByTestId('ephemeral-kem-privkey-box')).toBeVisible();
+    await page.getByTestId('mode-password').click();
+
     await page.getByTestId('encrypt-file-input').setInputFiles(camelliaFile);
     await page.getByTestId('cipher-select').selectOption('Camellia-CTR-HMAC');
     await page.getByTestId('kdf-select').selectOption('Scrypt');
@@ -34,10 +45,10 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.getByTestId('decrypt-file-input').setInputFiles(camelliaZkenc);
     await expect(page.getByTestId('decrypt-inspector-card')).toContainText('Camellia-CTR-HMAC');
 
-    // Wrong password should fail gracefully without showing decrypt-result-card
+    // Wrong password should show clean human-readable inline alert without blank toast (BUG-006)
     await page.getByTestId('decrypt-password-input').fill('WrongPass!');
     await page.getByTestId('decrypt-submit-btn').click();
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('decrypt-error-alert')).toContainText(/Wrong password|Sai mật khẩu/i);
     await expect(page.getByTestId('decrypt-result-card')).toHaveCount(0);
 
     // Right password succeeds
@@ -85,8 +96,9 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await expect(page.getByTestId('decrypt-result-card')).toContainText('alpha.txt');
     await expect(page.getByTestId('decrypt-result-card')).toContainText('beta.txt');
 
-    // 1D. Detached ML-DSA-87 (Dilithium5) Sign & Verify (valid + tampered file)
+    // 1D. Detached ML-DSA-87 (Dilithium5) Sign & Verify + quick signing keygen button (BUG-007)
     await page.getByRole('button', { name: /Keys, Sign & PQC Benchmark/i }).click();
+    await page.getByTestId('quick-sign-keygen-btn').click();
     await page.getByTestId('keygen-algo-select').selectOption('Dilithium5');
     await page.getByTestId('keygen-btn').click();
     await expect(page.getByTestId('keygen-result')).toContainText('2592 B');

@@ -46,26 +46,36 @@ const StudioLayout: React.FC = () => {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <span
-              data-testid="mode-badge"
-              className={clsx(
-                'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border',
-                isAuthenticated
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                  : 'bg-secondary-100 text-secondary-700 border-secondary-200 dark:bg-secondary-800 dark:text-secondary-300 dark:border-secondary-700'
-              )}
-            >
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {isAuthenticated ? (
+              <div className="flex items-center gap-1.5">
+                <Link
+                  to="/vault"
+                  data-testid="mode-badge"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/60 transition-colors"
+                  title={t('Open Account Vault', 'Mở Kho Vault tài khoản')}
+                >
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="max-w-[110px] sm:max-w-[150px] truncate">
+                    {t(`Vault: ${user?.username || 'Connected'}`, `Vault: ${user?.username || 'Đã kết nối'}`)}
+                  </span>
+                </Link>
+                <Link
+                  to="/dashboard"
+                  className="hidden md:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 transition-colors"
+                >
+                  Dashboard
+                </Link>
+              </div>
+            ) : (
               <span
-                className={clsx(
-                  'h-2 w-2 rounded-full',
-                  isAuthenticated ? 'bg-emerald-500' : 'bg-blue-500'
-                )}
-              />
-              {isAuthenticated
-                ? t(`Vault: ${user?.username || 'Connected'}`, `Vault: ${user?.username || 'Đã kết nối'}`)
-                : t('Local-Only Mode', 'Chế độ Cục bộ (0 Server)')}
-            </span>
+                data-testid="mode-badge"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-secondary-100 text-secondary-700 border-secondary-200 dark:bg-secondary-800 dark:text-secondary-300 dark:border-secondary-700"
+              >
+                <span className="h-2 w-2 rounded-full bg-blue-500" />
+                {t('Local-Only Mode', 'Chế độ Cục bộ (0 Server)')}
+              </span>
+            )}
 
             <button
               type="button"

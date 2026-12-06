@@ -70,7 +70,13 @@ const VaultPortalPage: React.FC = () => {
             {t(`Encrypted Vault — ${user?.email || user?.username}`, `Kho mã hóa — ${user?.email || user?.username}`)}
           </span>
         </div>
-        <div className="flex items-center gap-2 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800"
+          >
+            Dashboard
+          </Link>
           <Link
             to="/profile"
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-secondary-200 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800"

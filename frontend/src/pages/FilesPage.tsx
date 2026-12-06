@@ -49,20 +49,31 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isDecrypting, setIsDecrypting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const handleDecrypt = async () => {
     if (!file || !password.trim()) {
-      toast.error('Vui lòng nhập mật khẩu');
+      setModalError('Vui lòng nhập mật khẩu');
       return;
     }
 
     try {
       setIsDecrypting(true);
+      setModalError(null);
       await onDecrypt(file.id, password);
       setPassword('');
       onClose();
-    } catch {
-      // Error được handle ở parent component
+    } catch (err: any) {
+      const raw = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
+      const isCryptoFail =
+        !raw ||
+        err?.name === 'OperationError' ||
+        /operationerror|decrypt|authentication tag|invalid tag|invalid key|hmac|integrity/i.test(raw);
+      setModalError(
+        isCryptoFail
+          ? 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag). Hãy kiểm tra lại mật khẩu.'
+          : raw
+      );
     } finally {
       setIsDecrypting(false);
     }
@@ -71,6 +82,7 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
   const handleClose = () => {
     setPassword('');
     setShowPassword(false);
+    setModalError(null);
     onClose();
   };
 
@@ -102,7 +114,10 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
             <input
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (modalError) setModalError(null);
+              }}
               onKeyPress={(e) => e.key === 'Enter' && handleDecrypt()}
               className="w-full pl-10 pr-10 py-2 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               placeholder="Nhập mật khẩu mã hóa file"
@@ -116,6 +131,11 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
               {showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
             </button>
           </div>
+          {modalError && (
+            <p className="mt-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2">
+              {modalError}
+            </p>
+          )}
         </div>
 
         {/* Actions */}
@@ -271,7 +291,15 @@ const FilesPage: React.FC = () => {
       
       toast.success(`File ${result.filename} đã được giải mã và tải xuống`);
     } catch (error: any) {
-      toast.error(`Lỗi giải mã: ${error.response?.data?.message || error.message}`);
+      const raw = error?.response?.data?.detail || error?.response?.data?.message || error?.message || '';
+      const isCryptoFail =
+        !raw ||
+        error?.name === 'OperationError' ||
+        /operationerror|decrypt|authentication tag|invalid tag|invalid key/i.test(raw);
+      const friendly = isCryptoFail
+        ? 'Sai mật khẩu giải mã hoặc tệp cũ thiếu mã xác thực (authTag).'
+        : raw;
+      toast.error(`Lỗi giải mã: ${friendly}`);
       throw error;
     }
   };
@@ -377,7 +405,7 @@ const FilesPage: React.FC = () => {
         isSelected && 'bg-primary-50 dark:bg-primary-900/20'
       )}>
         {/* Checkbox */}
-        <td className="px-6 py-4 whitespace-nowrap">
+        <td className="px-4 py-3.5 whitespace-nowrap">
           <input
             type="checkbox"
             checked={isSelected}
@@ -387,17 +415,17 @@ const FilesPage: React.FC = () => {
         </td>
 
         {/* File Info */}
-        <td className="px-6 py-4 whitespace-nowrap">
-          <div className="flex items-center">
-            <DocumentTextIcon className="h-8 w-8 text-secondary-400 mr-3" />
-            <div>
+        <td className="px-4 py-3.5">
+          <div className="flex items-center min-w-0">
+            <DocumentTextIcon className="h-7 w-7 text-secondary-400 mr-3 shrink-0" />
+            <div className="min-w-0 max-w-[240px] lg:max-w-[340px]">
               {isEditing ? (
                 <div className="flex items-center space-x-2">
                   <input
                     type="text"
                     value={editingFile.newName}
                     onChange={(e) => setEditingFile({ ...editingFile, newName: e.target.value })}
-                    className="text-sm font-medium text-secondary-900 dark:text-white bg-transparent border-b border-primary-500 focus:outline-none"
+                    className="text-sm font-medium text-secondary-900 dark:text-white bg-transparent border-b border-primary-500 focus:outline-none w-full"
                     onKeyPress={(e) => {
                       if (e.key === 'Enter') {
                         handleRenameFile(file.id, editingFile.newName);
@@ -422,11 +450,11 @@ const FilesPage: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <p className="text-sm font-medium text-secondary-900 dark:text-white">
+                <p className="text-sm font-medium text-secondary-900 dark:text-white truncate" title={file.filename}>
                   {file.filename}
                 </p>
               )}
-              <p className="text-sm text-secondary-600 dark:text-secondary-400">
+              <p className="text-xs text-secondary-600 dark:text-secondary-400 truncate">
                 {FileService.formatFileSize(file.size)} • {file.mode} • {file.type}
               </p>
             </div>
@@ -434,9 +462,9 @@ const FilesPage: React.FC = () => {
         </td>
 
         {/* Algorithm */}
-        <td className="px-6 py-4 whitespace-nowrap">
+        <td className="px-4 py-3.5 whitespace-nowrap">
           <div className="flex items-center">
-            <CpuChipIcon className="h-4 w-4 text-secondary-400 mr-2" />
+            <CpuChipIcon className="h-4 w-4 text-secondary-400 mr-2 shrink-0" />
             <span className="text-sm text-secondary-900 dark:text-white">
               {file.algorithm}
             </span>
@@ -444,9 +472,9 @@ const FilesPage: React.FC = () => {
         </td>
 
         {/* Date */}
-        <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-600 dark:text-secondary-400">
+        <td className="px-4 py-3.5 whitespace-nowrap text-sm text-secondary-600 dark:text-secondary-400">
           <div className="flex items-center">
-            <CalendarIcon className="h-4 w-4 mr-2" />
+            <CalendarIcon className="h-4 w-4 mr-2 shrink-0" />
             <div>
               <p>{format(new Date(file.timestamp), 'dd/MM/yyyy', { locale: vi })}</p>
               <p className="text-xs">
@@ -457,7 +485,7 @@ const FilesPage: React.FC = () => {
         </td>
 
         {/* Actions */}
-        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+        <td className="px-4 py-3.5 whitespace-nowrap text-right text-sm font-medium">
           <div className="flex items-center justify-end space-x-2">
             <button
               onClick={() => handleDownloadEncryptedFile(file.id)}
@@ -605,12 +633,12 @@ const FilesPage: React.FC = () => {
             </div>
           </div>
           
-          <div className="sm:w-48">
+          <div className="sm:w-52">
             <div className="relative">
-              <FunnelIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-secondary-400" />
+              <FunnelIcon className="pointer-events-none absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-secondary-400" />
               <select
                 {...registerFilter('algorithm')}
-                className="block w-full px-3 py-2 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                className="block w-full pl-9 pr-3 py-2 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
               >
                 <option value="">Tất cả thuật toán</option>
                 {availableAlgorithms.map((algo) => (
@@ -650,33 +678,76 @@ const FilesPage: React.FC = () => {
             </span>
           </div>
         ) : files.length === 0 ? (
-          <div className="text-center py-12">
+          <div className="text-center py-12 px-4">
             <DocumentTextIcon className="h-12 w-12 text-secondary-400 mx-auto mb-4" />
-            <p className="text-secondary-600 dark:text-secondary-400 text-lg">
-              {searchQuery || selectedAlgorithm ? 'Không tìm thấy file nào' : 'Chưa có file nào được mã hóa'}
+            <p className="text-secondary-600 dark:text-secondary-400 text-base font-medium">
+              {searchQuery || selectedAlgorithm ? 'Không tìm thấy file nào' : 'Chưa có file nào trong Kho Vault'}
             </p>
-            <p className="text-secondary-500 dark:text-secondary-500 mt-2">
-              {searchQuery || selectedAlgorithm 
-                ? 'Thử thay đổi bộ lọc tìm kiếm' 
-                : 'Backend API đang được phát triển. Hãy mã hóa file đầu tiên của bạn'
-              }
+            <p className="text-secondary-500 text-sm mt-1.5">
+              {searchQuery || selectedAlgorithm
+                ? 'Thử thay đổi bộ lọc tìm kiếm'
+                : 'Vào Phòng Lab → Mã hóa (.zkenc v1) rồi bấm "Lưu bản mã lên Self-Hosted Vault" để lưu tệp tại đây.'}
             </p>
-            {!searchQuery && !selectedAlgorithm && (
-              <div className="mt-4 p-4 bg-info-50 dark:bg-info-900/20 border border-info-200 dark:border-info-800 rounded-lg max-w-md mx-auto">
-                <p className="text-sm text-info-700 dark:text-info-300">
-                  💡 <strong>Lưu ý:</strong> Một số chức năng quản lý file đang được hoàn thiện. 
-                  Hiện tại bạn có thể sử dụng chức năng mã hóa file.
-                </p>
-              </div>
-            )}
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-secondary-200 dark:divide-secondary-700">
+              {files.map((file) => (
+                <div key={file.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedFiles.has(file.id)}
+                        onChange={() => toggleFileSelection(file.id)}
+                        className="mt-1 h-4 w-4 text-primary-600 rounded border-secondary-300"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-secondary-900 dark:text-white truncate">
+                          {file.filename}
+                        </p>
+                        <p className="text-xs text-secondary-500 dark:text-secondary-400">
+                          {FileService.formatFileSize(file.size)} · {file.algorithm}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pl-6">
+                    <span className="text-xs text-secondary-500">
+                      {format(new Date(file.timestamp), 'dd/MM/yyyy', { locale: vi })}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => handleDownloadEncryptedFile(file.id)}
+                        className="text-xs font-medium text-success-600 hover:underline"
+                      >
+                        Tải mã hóa
+                      </button>
+                      <button
+                        onClick={() => setDecryptModal({ isOpen: true, file })}
+                        className="text-xs font-medium text-primary-600 hover:underline"
+                      >
+                        Giải mã
+                      </button>
+                      <button
+                        onClick={() => handleDeleteFile(file.id)}
+                        className="text-xs font-medium text-danger-600 hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full divide-y divide-secondary-200 dark:divide-secondary-700">
                 <thead className="bg-secondary-50 dark:bg-secondary-900">
                   <tr>
-                    <th className="px-6 py-3 text-left">
+                    <th className="px-4 py-3 text-left">
                       <input
                         type="checkbox"
                         checked={selectedFiles.size === files.length && files.length > 0}
@@ -684,16 +755,16 @@ const FilesPage: React.FC = () => {
                         className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-secondary-300 dark:border-secondary-600 rounded"
                       />
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
                       File
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
                       Thuật toán
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
                       Ngày tạo
                     </th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-right text-xs font-medium text-secondary-500 dark:text-secondary-400 uppercase tracking-wider">
                       Thao tác
                     </th>
                   </tr>

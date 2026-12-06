@@ -4,6 +4,8 @@ import {
   ArrowDownTrayIcon,
   CheckBadgeIcon,
   ExclamationTriangleIcon,
+  EyeIcon,
+  EyeSlashIcon,
   LockOpenIcon,
   ShieldCheckIcon,
 } from '@heroicons/react/24/outline';
@@ -25,12 +27,30 @@ const StudioDecryptPage: React.FC = () => {
   const [inspectError, setInspectError] = useState<string | null>(null);
 
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState('');
   const [isDecrypting, setIsDecrypting] = useState(false);
+  const [decryptError, setDecryptError] = useState<string | null>(null);
   const [decrypted, setDecrypted] = useState<{
     result: DecryptionResult;
     elapsedMs: number;
   } | null>(null);
+
+  const formatDecryptError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message.trim() : '';
+    const name = err instanceof Error ? err.name : '';
+    if (
+      !raw ||
+      name === 'OperationError' ||
+      /operationerror|decrypt|authentication tag|invalid tag|invalid key|unwrap|hmac|integrity/i.test(raw)
+    ) {
+      return t(
+        'Wrong password or private key, or the file has been modified.',
+        'Sai mật khẩu / sai khóa bí mật, hoặc tệp mã hóa đã bị thay đổi.'
+      );
+    }
+    return raw;
+  };
 
   const handleSelectFile = async (file: File | undefined) => {
     if (!file) return;
@@ -67,6 +87,7 @@ const StudioDecryptPage: React.FC = () => {
 
     setIsDecrypting(true);
     setDecrypted(null);
+    setDecryptError(null);
     try {
       const t0 = performance.now();
       const unpacked = unpackZkenc(rawBytes);
@@ -98,11 +119,9 @@ const StudioDecryptPage: React.FC = () => {
       setDecrypted({ result, elapsedMs });
       toast.success(t(`Decrypted & verified in ${elapsedMs} ms`, `Đã giải mã & xác minh trong ${elapsedMs} ms`));
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('Decryption failed — wrong key or corrupted data', 'Giải mã thất bại — sai khóa hoặc tệp bị sửa đổi')
-      );
+      const friendly = formatDecryptError(err);
+      setDecryptError(friendly);
+      toast.error(friendly);
     } finally {
       setIsDecrypting(false);
     }
@@ -249,14 +268,37 @@ const StudioDecryptPage: React.FC = () => {
                   <label className="block text-xs font-semibold mb-1.5">
                     {t('Decryption Password', 'Mật khẩu giải mã')}
                   </label>
-                  <input
-                    data-testid="decrypt-password-input"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={t('Enter password', 'Nhập mật khẩu')}
-                    className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      data-testid="decrypt-password-input"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (decryptError) setDecryptError(null);
+                      }}
+                      placeholder={t('Enter password', 'Nhập mật khẩu')}
+                      className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 pl-3 pr-10 py-2 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary-500 hover:text-secondary-800 dark:hover:text-secondary-200"
+                    >
+                      {showPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {decryptError && (
+                <div
+                  data-testid="decrypt-error-alert"
+                  className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+                >
+                  <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
+                  <span>{decryptError}</span>
                 </div>
               )}
 
