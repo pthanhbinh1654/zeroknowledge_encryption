@@ -21,8 +21,11 @@ const EmailVerificationPage: React.FC = () => {
   const [canResend, setCanResend] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
 
-  // Lấy email từ navigation state
+  // Lấy email và dev OTP (nếu chưa cấu hình SMTP) từ navigation state
   const email = (location.state as any)?.email || '';
+  const [devOtp, setDevOtp] = useState<string | null>(
+    (location.state as any)?.developmentOtp || null
+  );
 
   // Countdown timer cho nút gửi lại
   useEffect(() => {
@@ -148,10 +151,13 @@ const EmailVerificationPage: React.FC = () => {
     try {
       // Gửi lại OTP
 
-      await ApiClient.post('/auth/request-otp', {
+      const resendRes = await ApiClient.post<{ development_otp?: string | null }>('/auth/request-otp', {
         email: email,
         purpose: 'registration'
       });
+      if (resendRes.development_otp) {
+        setDevOtp(resendRes.development_otp);
+      }
 
       // Reset countdown và OTP
       setCountdown(60);
@@ -225,6 +231,20 @@ const EmailVerificationPage: React.FC = () => {
 
         {/* OTP Input */}
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8">
+          {devOtp && (
+            <div className="mb-5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>
+                Chế độ cục bộ (0 SMTP) · Mã OTP: <strong className="font-mono text-sm">{devOtp}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setOtp(devOtp.slice(0, 6).split(''))}
+                className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
+              >
+                Điền nhanh
+              </button>
+            </div>
+          )}
           <div className="mb-6">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-4 text-center">
               Nhập mã xác thực 6 số

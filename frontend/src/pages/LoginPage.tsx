@@ -30,6 +30,7 @@ const LoginPage: React.FC = () => {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState<number>(Date.now());
   const [showCaptcha, setShowCaptcha] = useState(false);
+  const isCaptchaEnabled = Boolean(env.HCAPTCHA_SITE_KEY);
   const [failedAttempts, setFailedAttempts] = useState(0);
 
   // 2FA state
@@ -68,7 +69,7 @@ const LoginPage: React.FC = () => {
     }
 
     // Check if captcha is required
-    if (showCaptcha && !captchaToken) {
+    if (isCaptchaEnabled && showCaptcha && !captchaToken) {
       setError('Vui lòng hoàn thành xác thực captcha');
       return;
     }
@@ -119,7 +120,7 @@ const LoginPage: React.FC = () => {
         // Tăng số lần thất bại và hiển thị captcha sau 3 lần
         const newFailedAttempts = failedAttempts + 1;
         setFailedAttempts(newFailedAttempts);
-        if (newFailedAttempts >= 3) {
+        if (newFailedAttempts >= 3 && isCaptchaEnabled) {
           setShowCaptcha(true);
           errorMessage += '. Vui lòng hoàn thành xác thực captcha để tiếp tục.';
         }
@@ -127,7 +128,7 @@ const LoginPage: React.FC = () => {
         errorMessage = 'Dữ liệu không hợp lệ';
       } else if (error.response?.status === 429) {
         errorMessage = 'Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau';
-        setShowCaptcha(true);
+        if (isCaptchaEnabled) setShowCaptcha(true);
       } else if (error.response?.data?.detail) {
         errorMessage = error.response.data.detail;
       } else if (error.response?.data?.message) {
@@ -347,7 +348,7 @@ const LoginPage: React.FC = () => {
             )}
 
             {/* hCaptcha */}
-            {showCaptcha && (
+            {isCaptchaEnabled && showCaptcha && (
               <div className="space-y-2">
                 <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
                   <ShieldCheckIcon className="h-4 w-4" />

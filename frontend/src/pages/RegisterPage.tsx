@@ -32,6 +32,7 @@ const RegisterPage: React.FC = () => {
     feedback: ''
   });
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const isCaptchaEnabled = Boolean(env.HCAPTCHA_SITE_KEY);
 
   // Kiểm tra độ mạnh mật khẩu
   const checkPasswordStrength = (password: string) => {
@@ -115,17 +116,12 @@ const RegisterPage: React.FC = () => {
       return;
     }
 
-    if (!captchaToken) {
-      setError('Vui lòng xác thực captcha');
-      return;
-    }
-
     if (passwordStrength.score < 3) {
       setError('Mật khẩu quá yếu. Vui lòng chọn mật khẩu mạnh hơn');
       return;
     }
 
-    if (!captchaToken) {
+    if (isCaptchaEnabled && !captchaToken) {
       setError('Vui lòng hoàn thành xác thực captcha');
       return;
     }
@@ -136,22 +132,29 @@ const RegisterPage: React.FC = () => {
 
       // Đăng ký user
 
-      const response = await ApiClient.post('/auth/register', {
+      const response = await ApiClient.post<{
+        require_otp?: boolean;
+        requires_otp?: boolean;
+        development_otp?: string | null;
+      }>('/auth/register', {
         username: formData.username.trim(),
         email: formData.email.trim(),
         password: formData.password,
         require_otp: true,
-        captcha_token: captchaToken
+        ...(captchaToken ? { captcha_token: captchaToken } : {})
       });
 
       // Register response
 
       if (response.require_otp || response.requires_otp) {
-        toast.success('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
+        toast.success('Đăng ký thành công! Vui lòng xác thực tài khoản.');
         
         // Chuyển đến trang xác thực email
         navigate('/verify-email', { 
-          state: { email: formData.email },
+          state: {
+            email: formData.email,
+            developmentOtp: response.development_otp || null,
+          },
           replace: true 
         });
       } else {
@@ -387,34 +390,36 @@ const RegisterPage: React.FC = () => {
               </div>
             )}
 
-            {/* hCaptcha */}
-            <div className="space-y-2">
-              <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
-                <ShieldCheckIcon className="h-4 w-4" />
-                <span>Xác thực bảo mật</span>
+            {/* hCaptcha (chỉ hiển thị khi cấu hình VITE_HCAPTCHA_SITE_KEY) */}
+            {isCaptchaEnabled && (
+              <div className="space-y-2">
+                <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
+                  <ShieldCheckIcon className="h-4 w-4" />
+                  <span>Xác thực bảo mật</span>
+                </div>
+                {!captchaToken && (
+                  <HCaptcha
+                    key="register-captcha"
+                    siteKey={env.HCAPTCHA_SITE_KEY}
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      setError(null);
+                    }}
+                    onError={(error) => {
+                      setCaptchaToken(null);
+                      setError(`Lỗi captcha: ${error}`);
+                    }}
+                    onExpire={() => {
+                      setCaptchaToken(null);
+                      setError('Captcha đã hết hạn, vui lòng thử lại');
+                    }}
+                    theme="light"
+                    size="normal"
+                    disabled={isLoading}
+                  />
+                )}
               </div>
-              {!captchaToken && (
-                <HCaptcha
-                  key="register-captcha"
-                  siteKey={env.HCAPTCHA_SITE_KEY}
-                  onVerify={(token) => {
-                    setCaptchaToken(token);
-                    setError(null);
-                  }}
-                  onError={(error) => {
-                    setCaptchaToken(null);
-                    setError(`Lỗi captcha: ${error}`);
-                  }}
-                  onExpire={() => {
-                    setCaptchaToken(null);
-                    setError('Captcha đã hết hạn, vui lòng thử lại');
-                  }}
-                  theme="light"
-                  size="normal"
-                  disabled={isLoading}
-                />
-              )}
-            </div>
+            )}
 
             {/* Submit Button */}
             <button
