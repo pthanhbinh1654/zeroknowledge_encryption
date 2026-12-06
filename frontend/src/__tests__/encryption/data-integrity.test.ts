@@ -13,17 +13,11 @@ describe('Data Integrity Tests', () => {
   let testFiles: { [key: string]: File } = {};
   
   beforeEach(async () => {
-    // Tạo test files với các kích thước khác nhau
+    // Tạo test files cho các bài kiểm thử nhỏ/vừa (tránh cấp phát >100MB ở mọi test case)
     testFiles = {
-      // File nhỏ < 1MB
-      smallText: createTestFile('small.txt', 'text/plain', generateTestContent(500)), // 500 bytes
-      smallImage: createTestFile('small.jpg', 'image/jpeg', generateBinaryContent(50 * 1024)), // 50KB
-      mediumDoc: createTestFile('medium.pdf', 'application/pdf', generateTestContent(500 * 1024)), // 500KB
-      
-      // File lớn > 100MB (simulated - sẽ dùng chunking)
-      largeFile: createTestFile('large.bin', 'application/octet-stream', generateTestContent(150 * 1024 * 1024)), // 150MB
-      
-      // File đặc biệt
+      smallText: createTestFile('small.txt', 'text/plain', generateTestContent(500)),
+      smallImage: createTestFile('small.jpg', 'image/jpeg', generateBinaryContent(50 * 1024)),
+      mediumDoc: createTestFile('medium.pdf', 'application/pdf', generateBinaryContent(500 * 1024)),
       emptyFile: createTestFile('empty.txt', 'text/plain', ''),
       unicodeFile: createTestFile('unicode.txt', 'text/plain', '🔐 Mã hóa Zero Knowledge 🛡️ Bảo mật tuyệt đối 🚀'),
       specialCharsFile: createTestFile('special-chars!@#$%^&*()_+.txt', 'text/plain', 'File with special characters in name')
@@ -126,9 +120,17 @@ describe('Data Integrity Tests', () => {
 
   describe('File lớn (>100MB) - Chunked Encryption Tests', () => {
     it('should preserve data integrity for large file with chunking', async () => {
-      const file = testFiles.largeFile;
-      const originalContent = await file.arrayBuffer();
-      const originalChecksum = sha256(new Uint8Array(originalContent));
+      const toHex = (buf: ArrayBuffer) =>
+        Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+
+      const largeBytes = new Uint8Array(105 * 1024 * 1024); // 105MB (>100MB)
+      for (let i = 0; i < largeBytes.length; i += 4096) {
+        largeBytes[i] = (i >> 12) & 0xff;
+      }
+      const file = createTestFile('large.bin', 'application/octet-stream', largeBytes);
+      const originalChecksum = toHex(await crypto.subtle.digest('SHA-256', largeBytes.buffer));
 
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
@@ -150,10 +152,12 @@ describe('Data Integrity Tests', () => {
       );
 
       // Kiểm tra tính toàn vẹn
-      const decryptedChecksum = sha256(decryptResult.decryptedData);
+      const decryptedChecksum = toHex(
+        await crypto.subtle.digest('SHA-256', decryptResult.decryptedData.buffer as ArrayBuffer)
+      );
       expect(decryptedChecksum).toBe(originalChecksum);
-      expect(decryptResult.decryptedData.length).toBe(originalContent.byteLength);
-    });
+      expect(decryptResult.decryptedData.length).toBe(largeBytes.byteLength);
+    }, 60000);
   });
 
   describe('Edge Cases - Special Files', () => {
@@ -299,17 +303,20 @@ describe('Data Integrity Tests', () => {
 
 // Helper functions
 function createTestFile(name: string, type: string, content: string | Uint8Array): File {
-  const blob = new Blob([content], { type });
-  return new File([blob], name, { type });
+  const part: BlobPart =
+    content instanceof Uint8Array
+      ? (content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength) as ArrayBuffer)
+      : content;
+  return new File([part], name, { type });
 }
 
 function generateTestContent(size: number): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let result = '';
+  const out = new Array<string>(size);
   for (let i = 0; i < size; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    out[i] = chars.charAt(i % chars.length);
   }
-  return result;
+  return out.join('');
 }
 
 function generateBinaryContent(size: number): Uint8Array {

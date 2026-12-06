@@ -4,7 +4,6 @@
  * Central export point for all crypto-related modules
  */
 
-// Import everything first
 import ZeroKnowledgeCryptoService, {
   ZeroKnowledgeEncryption,
   ZeroKnowledgeUtils,
@@ -16,14 +15,14 @@ import ZeroKnowledgeCryptoService, {
   type EncryptionResult,
   type DecryptionResult,
   type KeyPair,
-  type HybridEncryptionResult
+  type HybridEncryptionResult,
+  type SymmetricAlgorithm,
 } from './zero_knowledge';
 
-// Re-export everything explicitly
 export {
   ZeroKnowledgeCryptoService as default,
   ZeroKnowledgeEncryption,
-  ZeroKnowledgeUtils
+  ZeroKnowledgeUtils,
 };
 
 export type {
@@ -35,8 +34,10 @@ export type {
   EncryptionResult,
   DecryptionResult,
   KeyPair,
-  HybridEncryptionResult
+  HybridEncryptionResult,
+  SymmetricAlgorithm,
 };
 
-// Export everything from advanced_features module
 export * from './advanced_features';
+export * from './zkenc_format';
+export * from './pqc_benchmark';

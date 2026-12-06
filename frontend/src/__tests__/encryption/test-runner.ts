@@ -4,8 +4,6 @@
  * Script để chạy tất cả test cases và thu thập kết quả
  */
 
-import { describe, it, expect } from 'vitest';
-
 // Import all test suites
 import './data-integrity.test';
 import './folder-handling.test';

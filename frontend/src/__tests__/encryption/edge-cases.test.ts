@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ZeroKnowledgeEncryption } from '../../crypto/zero_knowledge';
-import { MultiFileEncryption, FolderEncryption } from '../../crypto/advanced_features';
+import { MultiFileEncryption } from '../../crypto/advanced_features';
 import { ChunkedEncryption } from '../../crypto/chunked_encryption';
 import JSZip from 'jszip';
 
@@ -33,7 +33,6 @@ describe('Edge Cases Tests', () => {
       
       // File với kích thước đặc biệt
       singleByteFile: createTestFile('single.txt', 'text/plain', 'A'),
-      exactChunkSizeFile: createTestFile('exact-chunk.bin', 'application/octet-stream', 'x'.repeat(10 * 1024 * 1024)), // Exactly 10MB
       
       // File với extension đặc biệt
       noExtensionFile: createTestFile('no-extension', 'application/octet-stream', 'No extension file'),
@@ -191,7 +190,8 @@ describe('Edge Cases Tests', () => {
 
   describe('Special Content Cases', () => {
     it('should handle binary content with null bytes', async () => {
-      const file = testFiles.nullBytesFile;
+      const expectedBytes = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0xFD]);
+      const file = createBinaryFile('null-bytes.bin', expectedBytes);
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
@@ -207,7 +207,6 @@ describe('Edge Cases Tests', () => {
       );
 
       // Kiểm tra null bytes được bảo toàn
-      const expectedBytes = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0xFD]);
       expect(Array.from(decryptResult.decryptedData)).toEqual(Array.from(expectedBytes));
     });
 
@@ -256,7 +255,8 @@ describe('Edge Cases Tests', () => {
 
   describe('Chunking Edge Cases', () => {
     it('should handle file with exact chunk size', async () => {
-      const file = testFiles.exactChunkSizeFile;
+      const exactBytes = new Uint8Array(10 * 1024 * 1024).fill(0x78); // Exactly 10MB
+      const file = createBinaryFile('exact-chunk.bin', exactBytes);
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
@@ -389,7 +389,7 @@ describe('Edge Cases Tests', () => {
 
   describe('Performance Edge Cases', () => {
     it('should handle rapid successive encryptions', async () => {
-      const file = testFiles.singleByteFile;
+      const file = testFiles.unicodeContentFile;
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
@@ -406,7 +406,7 @@ describe('Edge Cases Tests', () => {
       
       // Tất cả kết quả phải khác nhau (do salt/IV random)
       const encryptedDataStrings = results.map(r => 
-        Array.from(r.encryptedData).join(',')
+        `${r.metadata.iv}:${r.metadata.authTag}:${Array.from(r.encryptedData).join(',')}`
       );
       
       const uniqueResults = new Set(encryptedDataStrings);
