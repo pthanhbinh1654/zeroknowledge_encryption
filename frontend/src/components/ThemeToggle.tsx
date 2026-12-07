@@ -5,33 +5,25 @@ import { useTheme } from '../contexts/ThemeContext';
 const ThemeToggle: React.FC = () => {
   const { theme, setTheme, isDark } = useTheme();
 
-  // Theme toggle debug (development only)
-  if (import.meta.env.DEV) {
-    // ThemeToggle rendering
-  }
-
   const toggleTheme = () => {
-    const newTheme = theme === 'light' ? 'dark' : 'light';
-    // Theme toggle debug (development only)
-    if (import.meta.env.DEV) {
-      // Toggling theme
-    }
-    setTheme(newTheme);
+    setTheme(theme === 'light' ? 'dark' : 'light');
   };
 
   return (
     <button
+      type="button"
       onClick={toggleTheme}
-      className="p-2 bg-secondary-100 dark:bg-secondary-700 border border-secondary-300 dark:border-secondary-600 rounded-lg hover:bg-secondary-200 dark:hover:bg-secondary-600 transition-all duration-200"
-      title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-secondary-200 dark:border-secondary-700 bg-white dark:bg-secondary-800 hover:bg-secondary-100 dark:hover:bg-secondary-700 transition-colors"
     >
       {isDark ? (
-        <SunIcon className="h-5 w-5 text-warning-500" />
+        <SunIcon className="h-4 w-4 text-amber-400" />
       ) : (
-        <MoonIcon className="h-5 w-5 text-secondary-700" />
+        <MoonIcon className="h-4 w-4 text-secondary-600" />
       )}
     </button>
   );
 };
 
-export default ThemeToggle; 
+export default ThemeToggle;

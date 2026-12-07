@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ServerStackIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import AccountSubNav from '../components/Studio/AccountSubNav';
 import FilesPage from './FilesPage';
 
 const VaultPortalPage: React.FC = () => {
@@ -58,7 +57,6 @@ const VaultPortalPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <AccountSubNav />
       <FilesPage />
     </div>
   );

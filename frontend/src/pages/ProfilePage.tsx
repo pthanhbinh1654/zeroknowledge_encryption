@@ -10,7 +10,6 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserService, type UserStats } from '../services/user.service';
-import AccountSubNav from '../components/Studio/AccountSubNav';
 
 const ProfilePage: React.FC = () => {
   const { user } = useAuth();
@@ -53,10 +52,7 @@ const ProfilePage: React.FC = () => {
   const displayName = user?.username || 'User';
 
   return (
-    <div className="space-y-5">
-      <AccountSubNav />
-
-      <div className="max-w-4xl mx-auto space-y-5">
+    <div className="max-w-4xl mx-auto space-y-5">
         {/* Identity Card */}
         <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -144,7 +140,6 @@ const ProfilePage: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
     </div>
   );
 };

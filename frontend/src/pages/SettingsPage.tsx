@@ -14,7 +14,6 @@ import { UserService, type UserProfile, type UserSettings } from '../services/us
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import AccountSubNav from '../components/Studio/AccountSubNav';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
 type SettingsTab = 'profile' | 'security' | 'notifications' | 'preferences';
@@ -198,8 +197,6 @@ const SettingsPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <AccountSubNav />
-
       {isLoading ? (
         <div className="py-12 flex justify-center">
           <LoadingSpinner size="large" />

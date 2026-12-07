@@ -13,7 +13,6 @@ import clsx from 'clsx';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { DashboardService } from '../services/dashboard.service';
-import AccountSubNav from '../components/Studio/AccountSubNav';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
 interface NormalizedDashboardStats {
@@ -130,8 +129,6 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <AccountSubNav />
-
       {/* Welcome & Quick Workflows */}
       <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
