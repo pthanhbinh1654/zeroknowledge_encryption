@@ -27,6 +27,8 @@ import {
 import { ApiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { APP_LIMITS } from '../config/limits';
+import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
 
 interface EncryptOutcome {
   containerBytes: Uint8Array;
@@ -38,12 +40,12 @@ interface EncryptOutcome {
 }
 
 const CHUNK_THRESHOLD_BYTES = 50 * 1024 * 1024; // 50 MB
-const MAX_LOCAL_ENCRYPT_BYTES = 500 * 1024 * 1024; // 500 MB browser RAM limit
-const MAX_VAULT_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB server Vault limit
+const MAX_LOCAL_ENCRYPT_BYTES = APP_LIMITS.LOCAL_ENCRYPT_MAX_BYTES;
+const MAX_VAULT_UPLOAD_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
 
 const StudioEncryptPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -221,12 +223,8 @@ const StudioEncryptPage: React.FC = () => {
         generatedKemKeyPair: protectionMode === 'hybrid' ? ephemeralKemPair || undefined : undefined,
         generatedSignKeyPair: enableSigning ? signPair || undefined : undefined,
       });
-
-      toast.success(
-        t(`Encrypted into ${downloadFilename} in ${elapsedMs} ms`, `Đã mã hóa thành ${downloadFilename} trong ${elapsedMs} ms`)
-      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Encryption failed', 'Mã hóa thất bại'));
+      toast.error(resolveMsg(toFriendlyError(err, 'encrypt'), lang));
     } finally {
       setIsEncrypting(false);
     }
@@ -272,10 +270,7 @@ const StudioEncryptPage: React.FC = () => {
       await ApiClient.uploadFile('/encrypted/upload', formData);
       toast.success(t('Saved encrypted ciphertext to your Vault', 'Đã lưu bản mã lên Vault của bạn'));
     } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      toast.error(
-        detail || (err instanceof Error ? err.message : t('Vault upload failed', 'Tải lên Vault thất bại'))
-      );
+      toast.error(resolveMsg(toFriendlyError(err, 'upload'), lang));
     } finally {
       setIsUploadingVault(false);
     }

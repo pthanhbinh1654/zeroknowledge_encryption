@@ -12,6 +12,7 @@ import {
 import { ZeroKnowledgeEncryption, type FileMetadata } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
+import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
 
 interface SavedRequestDropzone {
   requestId: string;
@@ -54,7 +55,7 @@ function loadSavedDropzones(): SavedRequestDropzone[] {
 }
 
 const RequestDropzonePage: React.FC = () => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -154,10 +155,7 @@ const RequestDropzonePage: React.FC = () => {
         )
       );
     } catch (err: any) {
-      toast.error(
-        err?.response?.data?.detail ||
-          t('Could not reach Handoff server. Make sure backend is running.', 'Không kết nối được server Handoff.')
-      );
+      toast.error(resolveMsg(toFriendlyError(err, 'upload'), lang));
     } finally {
       setIsCreating(false);
     }
@@ -199,7 +197,7 @@ const RequestDropzonePage: React.FC = () => {
 
       toast.success(t(`Decrypted & saved ${sub.filename}`, `Đã giải mã & tải về ${sub.filename}`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Decryption failed', 'Giải mã thất bại'));
+      toast.error(resolveMsg(toFriendlyError(err, 'decrypt'), lang));
     } finally {
       setDecryptingSubId(null);
     }
@@ -227,7 +225,7 @@ const RequestDropzonePage: React.FC = () => {
         </h1>
         <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Send 1 upload link · files auto-encrypt for you only (ML-KEM-1024).',
+            'Send 1 upload link · files auto-encrypt for you only.',
             'Gửi 1 đường link · tệp tự mã hóa riêng cho bạn trước khi tải lên.'
           )}
         </p>

@@ -16,11 +16,12 @@ import {
   type PqcBenchmarkReport,
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
+import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
 
 type AnyKeyAlgorithm = 'Kyber1024' | 'X25519' | 'Dilithium3' | 'Dilithium5' | 'Ed25519';
 
 const StudioKeysBenchmarkPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   // Key Generator state
   const [keyAlgo, setKeyAlgo] = useState<AnyKeyAlgorithm>('Kyber1024');
@@ -141,7 +142,7 @@ const StudioKeysBenchmarkPage: React.FC = () => {
         )
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Key generation failed');
+      toast.error(resolveMsg(toFriendlyError(err, 'key'), lang));
     }
   };
 
@@ -156,8 +157,8 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       if (priv.byteLength !== expected) {
         toast.error(
           t(
-            `Wrong key for ${signAlgo}: expected ${expected} B private key, got ${priv.byteLength} B. Click "Generate Signing Key" above.`,
-            `Sai loại khóa cho ${signAlgo}: cần khóa bí mật ${expected} byte, nhưng khóa bạn dán dài ${priv.byteLength} byte. Hãy bấm "Tạo khóa ký nhanh" ở trên.`
+            `This key does not match ${signAlgo}. Click "Quick Generate" above.`,
+            `Khóa này không đúng loại ${signAlgo}. Hãy bấm "Tạo khóa ký nhanh" ở trên.`
           )
         );
         return;
@@ -166,15 +167,9 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       const sig = await ZeroKnowledgeEncryption.sign(data, priv, signAlgo);
       setDetachedSig(ZeroKnowledgeEncryption.arrayBufferToBase64(sig));
       setVerifyStatus(null);
-      toast.success(
-        t(`Signed with ${signAlgo} (${sig.byteLength} bytes)`, `Đã ký bằng ${signAlgo} (${sig.byteLength} byte)`)
-      );
+      toast.success(t('File signed', 'Đã ký tệp'));
     } catch (err) {
-      toast.error(
-        err instanceof Error && err.message
-          ? err.message
-          : t('Signing failed — check your Base64 private key', 'Ký thất bại — kiểm tra lại khóa bí mật Base64')
-      );
+      toast.error(resolveMsg(toFriendlyError(err, 'key'), lang));
     }
   };
 
@@ -188,30 +183,15 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       const expectedPub = EXPECTED_SIGN_KEY_BYTES[signAlgo].pub;
       if (pub.byteLength !== expectedPub) {
         setVerifyStatus(false);
-        toast.error(
-          t(
-            `Wrong public key for ${signAlgo}: expected ${expectedPub} B, got ${pub.byteLength} B.`,
-            `Sai khóa công khai cho ${signAlgo}: cần ${expectedPub} byte, nhưng khóa bạn dán dài ${pub.byteLength} byte.`
-          )
-        );
         return;
       }
       const data = new Uint8Array(await signFile.arrayBuffer());
       const sig = ZeroKnowledgeEncryption.base64ToArrayBuffer(detachedSig.trim());
       const ok = await ZeroKnowledgeEncryption.verify(data, sig, pub, signAlgo);
+      // Result shown inline in verify-result-banner only (no duplicate toast)
       setVerifyStatus(ok);
-      if (ok) {
-        toast.success(t('Signature is VALID', 'Chữ ký HỢP LỆ'));
-      } else {
-        toast.error(t('Signature is INVALID', 'Chữ ký KHÔNG HỢP LỆ'));
-      }
-    } catch (err) {
+    } catch {
       setVerifyStatus(false);
-      toast.error(
-        err instanceof Error && err.message
-          ? err.message
-          : t('Verification failed — invalid Base64 key or signature', 'Xác minh thất bại — khóa hoặc chữ ký không hợp lệ')
-      );
     }
   };
 
@@ -220,9 +200,8 @@ const StudioKeysBenchmarkPage: React.FC = () => {
     try {
       const report = await runPqcBenchmark(512 * 1024);
       setBenchmarkReport(report);
-      toast.success(t('Live PQC benchmark completed', 'Hoàn tất đo hiệu năng PQC trực tiếp'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Benchmark failed');
+      toast.error(resolveMsg(toFriendlyError(err, 'general'), lang));
     } finally {
       setIsBenchmarking(false);
     }

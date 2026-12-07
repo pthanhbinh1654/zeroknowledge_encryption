@@ -15,6 +15,7 @@ import { UserService, type UserProfile, type UserSettings } from '../services/us
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
+import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
 
 type SettingsTab = 'profile' | 'security' | 'notifications';
 
@@ -161,7 +162,7 @@ const SettingsPage: React.FC = () => {
         toast.error(t('Could not change password', 'Không thể đổi mật khẩu'));
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('Failed to change password', 'Có lỗi xảy ra khi đổi mật khẩu'));
+      toast.error(resolveMsg(toFriendlyError(err, 'auth'), lang));
     } finally {
       setIsSaving(false);
     }

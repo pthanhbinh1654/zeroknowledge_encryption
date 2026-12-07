@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
   CheckBadgeIcon,
@@ -17,45 +16,36 @@ import {
   type ZkencInspection,
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 const StudioDecryptPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [rawBytes, setRawBytes] = useState<Uint8Array | null>(null);
   const [inspection, setInspection] = useState<ZkencInspection | null>(null);
-  const [inspectError, setInspectError] = useState<string | null>(null);
+  const [inspectError, setInspectError] = useState<BilingualMessage | null>(null);
 
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState('');
   const [isDecrypting, setIsDecrypting] = useState(false);
-  const [decryptError, setDecryptError] = useState<string | null>(null);
+  const [decryptError, setDecryptError] = useState<BilingualMessage | null>(null);
   const [decrypted, setDecrypted] = useState<{
     result: DecryptionResult;
     elapsedMs: number;
   } | null>(null);
 
-  const formatDecryptError = (err: unknown): string => {
-    const raw = err instanceof Error ? err.message.trim() : '';
-    const name = err instanceof Error ? err.name : '';
-    if (
-      !raw ||
-      name === 'OperationError' ||
-      /operationerror|decrypt|authentication tag|invalid tag|invalid key|unwrap|hmac|integrity/i.test(raw)
-    ) {
-      return t(
-        'Wrong password or private key, or the file has been modified.',
-        'Sai mật khẩu / sai khóa bí mật, hoặc tệp mã hóa đã bị thay đổi.'
-      );
-    }
-    return raw;
-  };
-
   const handleSelectFile = async (file: File | undefined) => {
     if (!file) return;
     setDecrypted(null);
     setInspectError(null);
+    setDecryptError(null);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const info = inspectZkenc(bytes);
@@ -64,11 +54,7 @@ const StudioDecryptPage: React.FC = () => {
     } catch (err) {
       setRawBytes(null);
       setInspection(null);
-      setInspectError(
-        err instanceof Error
-          ? err.message
-          : t('Unrecognized encrypted file format', 'Không nhận diện được định dạng tệp mã hóa')
-      );
+      setInspectError(toFriendlyError(err, 'general'));
     }
   };
 
@@ -77,11 +63,11 @@ const StudioDecryptPage: React.FC = () => {
     if (!rawBytes || !inspection) return;
 
     if (inspection.requiresPrivateKey && !privateKey.trim()) {
-      toast.error(t('Enter your Base64 private key', 'Vui lòng nhập khóa bí mật (Base64)'));
+      setDecryptError(msg('Please enter your private key.', 'Vui lòng nhập khóa bí mật.'));
       return;
     }
     if (!inspection.requiresPrivateKey && !password) {
-      toast.error(t('Enter the decryption password', 'Vui lòng nhập mật khẩu giải mã'));
+      setDecryptError(msg('Please enter the password.', 'Vui lòng nhập mật khẩu giải mã.'));
       return;
     }
 
@@ -117,11 +103,9 @@ const StudioDecryptPage: React.FC = () => {
 
       const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
       setDecrypted({ result, elapsedMs });
-      toast.success(t(`Decrypted & verified in ${elapsedMs} ms`, `Đã giải mã & xác minh trong ${elapsedMs} ms`));
     } catch (err) {
-      const friendly = formatDecryptError(err);
-      setDecryptError(friendly);
-      toast.error(friendly);
+      // Single inline error only (no duplicate toast) — updates live with EN/VI
+      setDecryptError(toFriendlyError(err, 'decrypt'));
     } finally {
       setIsDecrypting(false);
     }
@@ -185,7 +169,7 @@ const StudioDecryptPage: React.FC = () => {
                 className="mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
               >
                 <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
-                <span>{inspectError}</span>
+                <span>{resolveMsg(inspectError, lang)}</span>
               </div>
             )}
           </div>
@@ -295,7 +279,7 @@ const StudioDecryptPage: React.FC = () => {
                   className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
                 >
                   <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
-                  <span>{decryptError}</span>
+                  <span>{resolveMsg(decryptError, lang)}</span>
                 </div>
               )}
 
@@ -326,8 +310,8 @@ const StudioDecryptPage: React.FC = () => {
                 <ShieldCheckIcon className="h-10 w-10 mx-auto text-secondary-300 dark:text-secondary-700" />
                 <p>
                   {t(
-                    'AEAD tag, SHA-256 checksum, and detached signature status will be verified before download.',
-                    'Thẻ xác thực AEAD, SHA-256 và chữ ký số sẽ được kiểm tra trước khi tải về.'
+                    'Decrypted file and integrity check will appear here.',
+                    'Tệp gốc và kết quả kiểm tra sẽ hiển thị tại đây.'
                   )}
                 </p>
               </div>

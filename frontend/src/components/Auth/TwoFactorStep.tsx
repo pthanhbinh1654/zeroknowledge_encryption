@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldCheckIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
-import { toast } from 'react-hot-toast';
+import { ShieldCheckIcon, ArrowPathIcon, XCircleIcon } from '@heroicons/react/24/outline';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface TwoFactorStepProps {
   email: string;
@@ -9,6 +9,7 @@ interface TwoFactorStepProps {
   onBack?: () => void;
   isLoading: boolean;
   developmentOTP?: string | null;
+  errorMessage?: string;
 }
 
 const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
@@ -18,10 +19,13 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
   onBack,
   isLoading,
   developmentOTP,
+  errorMessage,
 }) => {
+  const { t } = useLanguage();
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
+  const [resendNote, setResendNote] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const otpCode = digits.join('');
@@ -40,10 +44,7 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
 
   const handleVerify = async (code?: string) => {
     const codeToVerify = (code ?? otpCode).replace(/\D/g, '');
-    if (codeToVerify.length !== 6) {
-      toast.error('Vui lòng nhập đầy đủ 6 chữ số');
-      return;
-    }
+    if (codeToVerify.length !== 6) return;
 
     try {
       await onVerify(codeToVerify);
@@ -56,7 +57,6 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
   const handleInputChange = (index: number, raw: string) => {
     const clean = raw.replace(/\D/g, '');
     if (clean.length > 1) {
-      // Handle paste or autofill into a single box
       const next = clean.slice(0, 6).split('');
       while (next.length < 6) next.push('');
       setDigits(next);
@@ -112,42 +112,37 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
 
   const handleResend = async () => {
     if (!canResend) return;
-
     try {
       await onResendOTP();
       setCountdown(60);
       setCanResend(false);
+      setResendNote(true);
       setDigits(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
-      toast.success('Mã OTP mới đã được gửi');
     } catch {
-      toast.error('Không thể gửi lại mã OTP');
+      // Handled inline by parent errorMessage
     }
   };
 
   return (
-    <div data-testid="twofa-step-card" className="space-y-6">
-      {/* Header */}
-      <div className="text-center">
-        <div className="mx-auto flex items-center justify-center w-12 h-12 rounded-full bg-primary-100 dark:bg-primary-900">
+    <div data-testid="twofa-step-card" className="space-y-5">
+      <div className="text-center space-y-1">
+        <div className="mx-auto flex items-center justify-center w-11 h-11 rounded-full bg-primary-100 dark:bg-primary-950">
           <ShieldCheckIcon className="w-6 h-6 text-primary-600 dark:text-primary-400" />
         </div>
-        <h2 className="mt-4 text-2xl font-bold text-secondary-900 dark:text-white">
-          Xác thực hai yếu tố
+        <h2 className="text-xl font-bold text-secondary-900 dark:text-white">
+          {t('Two-Factor Verification', 'Xác thực 2 lớp')}
         </h2>
-        <p className="mt-2 text-sm text-secondary-600 dark:text-secondary-400">
-          Chúng tôi đã gửi mã xác thực 6 chữ số đến email
-        </p>
-        <p className="font-medium text-primary-600 dark:text-primary-400">
-          {email}
+        <p className="text-xs text-secondary-500 dark:text-secondary-400">
+          {t('Enter the 6-digit code sent to', 'Nhập mã 6 số gửi tới')}{' '}
+          <span className="font-semibold text-secondary-800 dark:text-secondary-200">{email}</span>
         </p>
       </div>
 
-      {/* Development / 0-SMTP OTP Display */}
       {developmentOTP && (
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg flex items-center justify-between gap-3">
-          <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200">
-            <strong>Mã OTP cục bộ (0-SMTP):</strong>{' '}
+          <p className="text-xs text-amber-900 dark:text-amber-200">
+            <strong>{t('Local OTP:', 'Mã OTP thử nghiệm:')}</strong>{' '}
             <code className="font-mono font-bold tracking-wider">{developmentOTP}</code>
           </p>
           <button
@@ -157,14 +152,13 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
             disabled={isLoading}
             className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shrink-0 transition-colors"
           >
-            Điền nhanh
+            {t('Quick fill', 'Điền nhanh')}
           </button>
         </div>
       )}
 
-      {/* OTP Input */}
       <div className="space-y-4">
-        <div className="flex justify-center space-x-2.5 sm:space-x-3" onPaste={handlePaste}>
+        <div className="flex justify-center gap-2" onPaste={handlePaste}>
           {[0, 1, 2, 3, 4, 5].map((index) => (
             <input
               key={index}
@@ -179,47 +173,55 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
               value={digits[index]}
               onChange={(e) => handleInputChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
-              className="w-11 h-12 sm:w-12 text-center text-lg font-semibold border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-700 text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-11 h-12 text-center text-lg font-semibold border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
               disabled={isLoading}
             />
           ))}
         </div>
 
-        {/* Verify Button */}
+        {errorMessage && (
+          <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg p-3 flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+            <XCircleIcon className="h-4 w-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {resendNote && !errorMessage && (
+          <p className="text-xs text-center text-emerald-600 dark:text-emerald-400">
+            {t('A new code has been sent.', 'Đã gửi mã mới.')}
+          </p>
+        )}
+
         <button
           type="button"
           data-testid="twofa-verify-btn"
           onClick={() => handleVerify()}
           disabled={otpCode.length !== 6 || isLoading}
-          className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="w-full flex justify-center items-center py-2.5 px-4 rounded-lg text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 transition-colors"
         >
           {isLoading ? (
             <>
               <ArrowPathIcon className="animate-spin -ml-1 mr-2 h-4 w-4" />
-              Đang xác thực...
+              {t('Verifying...', 'Đang xác thực...')}
             </>
           ) : (
-            'Xác thực'
+            t('Verify', 'Xác thực')
           )}
         </button>
       </div>
 
-      {/* Resend OTP */}
-      <div className="text-center space-y-3">
-        <p className="text-sm text-secondary-600 dark:text-secondary-400">
-          Không nhận được mã?{' '}
+      <div className="text-center space-y-2 text-xs">
+        <p className="text-secondary-500">
           {canResend ? (
             <button
               type="button"
               onClick={handleResend}
-              className="font-medium text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300"
+              className="font-semibold text-primary-600 dark:text-primary-400 hover:underline"
             >
-              Gửi lại
+              {t('Resend code', 'Gửi lại mã')}
             </button>
           ) : (
-            <span className="text-secondary-500 dark:text-secondary-400">
-              Gửi lại sau {countdown}s
-            </span>
+            <span>{t(`Resend in ${countdown}s`, `Gửi lại sau ${countdown}s`)}</span>
           )}
         </p>
 
@@ -227,9 +229,9 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="text-sm text-secondary-500 dark:text-secondary-400 hover:text-secondary-700 dark:hover:text-secondary-300"
+            className="text-secondary-500 hover:text-secondary-800 dark:hover:text-secondary-200"
           >
-            ← Quay lại đăng nhập
+            {t('← Back to sign in', '← Quay lại đăng nhập')}
           </button>
         )}
       </div>

@@ -17,12 +17,19 @@ import {
   createSelfDecryptingHtml,
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
+import { APP_LIMITS } from '../config/limits';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
-const MAX_OFFLINE_HTML_BYTES = 50 * 1024 * 1024; // 50 MB hard cap (Base64 HTML ~67 MB)
-const RECOMMENDED_OFFLINE_BYTES = 25 * 1024 * 1024; // 25 MB recommended
+const MAX_OFFLINE_HTML_BYTES = APP_LIMITS.OFFLINE_HTML_MAX_BYTES;
+const RECOMMENDED_OFFLINE_BYTES = APP_LIMITS.OFFLINE_HTML_RECOMMENDED_BYTES;
 
 const OfflineVaultPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -32,6 +39,7 @@ const OfflineVaultPage: React.FC = () => {
   const [senderNote, setSenderNote] = useState('');
   const [passwordHint, setPasswordHint] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
+  const [formError, setFormError] = useState<BilingualMessage | null>(null);
 
   const [generated, setGenerated] = useState<{
     html: string;
@@ -54,22 +62,23 @@ const OfflineVaultPage: React.FC = () => {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (files.length === 0) {
-      toast.error(t('Select a file or folder first', 'Vui lòng chọn tệp hoặc thư mục'));
+      setFormError(msg('Please select a file or folder first.', 'Vui lòng chọn tệp hoặc thư mục.'));
       return;
     }
     const totalInputBytes = files.reduce((s, f) => s + f.size, 0);
     if (totalInputBytes > MAX_OFFLINE_HTML_BYTES) {
-      toast.error(
-        t(
-          'Total size exceeds the 50 MB limit for standalone .locked.html files. Use Encrypt (.zkenc) for larger files up to 500 MB.',
-          'Tổng dung lượng vượt giới hạn 50 MB của tệp .locked.html tự mở. Với tệp lớn hơn (tới 500 MB), hãy dùng mục Mã hóa (.zkenc).'
+      setFormError(
+        msg(
+          `Exceeds the ${APP_LIMITS.OFFLINE_HTML_MAX_MB} MB limit. Use Encrypt (.zkenc) for larger files.`,
+          `Vượt quá giới hạn ${APP_LIMITS.OFFLINE_HTML_MAX_MB} MB. Hãy dùng Mã hóa (.zkenc) cho tệp lớn hơn.`
         )
       );
       return;
     }
     if (password.length < 4) {
-      toast.error(t('Enter a password (at least 4 characters)', 'Nhập mật khẩu (tối thiểu 4 ký tự)'));
+      setFormError(msg('Password must be at least 4 characters.', 'Mật khẩu cần tối thiểu 4 ký tự.'));
       return;
     }
 
@@ -114,12 +123,8 @@ const OfflineVaultPage: React.FC = () => {
         sizeBytes: htmlBytes,
         elapsedMs,
       });
-
-      toast.success(
-        t(`Created portable ${result.filename}!`, `Đã tạo tệp két sắt ${result.filename}!`)
-      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Packaging failed', 'Đóng gói thất bại'));
+      setFormError(toFriendlyError(err, 'encrypt'));
     } finally {
       setIsBuilding(false);
     }
@@ -208,7 +213,7 @@ const OfflineVaultPage: React.FC = () => {
                 {t('Drop files here to lock into a self-decrypting .html vault', 'Kéo thả tệp vào đây để khóa thành file .html tự giải mã')}
               </p>
               <p className="text-xs text-secondary-500 mt-1">
-                {t('Recommended ≤ 25 MB · Maximum 50 MB (Base64 embedded HTML)', 'Khuyến nghị ≤ 25 MB · Tối đa 50 MB (nhúng Base64 vào HTML)')}
+                {t('Recommended ≤ 25 MB · Max 50 MB', 'Khuyến nghị ≤ 25 MB · Tối đa 50 MB')}
               </p>
             </div>
           ) : (
@@ -315,6 +320,12 @@ const OfflineVaultPage: React.FC = () => {
             className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
           />
         </div>
+
+        {formError && (
+          <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+            {resolveMsg(formError, lang)}
+          </div>
+        )}
 
         <button
           type="submit"

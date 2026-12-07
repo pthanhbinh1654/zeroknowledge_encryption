@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { toast } from 'react-hot-toast';
 import {
   CheckBadgeIcon,
   CloudArrowUpIcon,
@@ -10,6 +9,13 @@ import {
 import { ZeroKnowledgeEncryption } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
+import { APP_LIMITS } from '../config/limits';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 interface PublicRequestMeta {
   request_id: string;
@@ -22,15 +28,16 @@ interface PublicRequestMeta {
   expires_at?: string;
 }
 
-const MAX_DROPZONE_FILE_BYTES = 100 * 1024 * 1024; // 100 MB server limit
+const MAX_DROPZONE_FILE_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
 
 const SubmitDropzonePage: React.FC = () => {
   const { requestId } = useParams<{ requestId: string }>();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [meta, setMeta] = useState<PublicRequestMeta | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<BilingualMessage | null>(null);
+  const [submitError, setSubmitError] = useState<BilingualMessage | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [senderNote, setSenderNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,9 +50,9 @@ const SubmitDropzonePage: React.FC = () => {
       try {
         const res = await apiClient.get<PublicRequestMeta>(`/handoff/requests/${requestId}`);
         if (active) setMeta(res.data);
-      } catch {
+      } catch (err) {
         if (active) {
-          setLoadError(t('This receive link does not exist or has expired.', 'Link nhận tài liệu không tồn tại hoặc đã hết hạn.'));
+          setLoadError(toFriendlyError(err, 'drop'));
         }
       }
     };
@@ -53,17 +60,18 @@ const SubmitDropzonePage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [requestId, t]);
+  }, [requestId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!meta || !file || !requestId) return;
+    setSubmitError(null);
 
     if (file.size > MAX_DROPZONE_FILE_BYTES) {
-      toast.error(
-        t(
-          'File exceeds the 100 MB upload limit. Compress it or split into smaller files.',
-          'Tệp vượt quá giới hạn 100 MB. Vui lòng nén hoặc chia nhỏ tệp trước khi gửi.'
+      setSubmitError(
+        msg(
+          `File exceeds the ${APP_LIMITS.SERVER_UPLOAD_MB} MB limit. Please choose a smaller file.`,
+          `Tệp vượt quá giới hạn ${APP_LIMITS.SERVER_UPLOAD_MB} MB. Vui lòng chọn tệp nhỏ hơn.`
         )
       );
       return;
@@ -102,9 +110,8 @@ const SubmitDropzonePage: React.FC = () => {
       setSubmittedOk(true);
       setFile(null);
       setSenderNote('');
-      toast.success(t('Encrypted & delivered securely!', 'Đã mã hóa và gửi an toàn!'));
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('Upload failed', 'Gửi tệp thất bại'));
+      setSubmitError(toFriendlyError(err, 'upload'));
     } finally {
       setIsSubmitting(false);
     }
@@ -114,7 +121,7 @@ const SubmitDropzonePage: React.FC = () => {
     return (
       <div className="max-w-lg mx-auto rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-8 text-center space-y-2 shadow-sm">
         <h1 className="text-lg font-bold">{t('Receive Link Unavailable', 'Link không khả dụng')}</h1>
-        <p className="text-sm text-secondary-500">{loadError}</p>
+        <p className="text-sm text-secondary-500">{resolveMsg(loadError, lang)}</p>
       </div>
     );
   }
@@ -214,6 +221,12 @@ const SubmitDropzonePage: React.FC = () => {
             placeholder={t('Your name or short note (optional)', 'Tên của bạn hoặc ghi chú ngắn (tùy chọn)')}
             className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
           />
+
+          {submitError && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+              {resolveMsg(submitError, lang)}
+            </div>
+          )}
 
           <button
             type="submit"

@@ -371,7 +371,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.goto('/login');
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(updatedPass);
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: /Sign In|Đăng nhập/i }).click();
     await expect(page.getByTestId('twofa-step-card')).toBeVisible();
     await page.getByTestId('twofa-quick-fill-btn').click();
     await page.getByTestId('twofa-verify-btn').click();
@@ -402,7 +402,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     // Login back with the RESET password
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(finalPass);
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: /Sign In|Đăng nhập/i }).click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
 
     expect(server500s).toEqual([]);

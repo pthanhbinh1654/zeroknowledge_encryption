@@ -13,6 +13,13 @@ import clsx from 'clsx';
 import { ZeroKnowledgeEncryption, encryptForDrop } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
+import { APP_LIMITS } from '../config/limits';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 interface CreatedDropResult {
   shareUrl: string;
@@ -23,11 +30,11 @@ interface CreatedDropResult {
   tamperSealed: boolean;
 }
 
-const MAX_DROP_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
-const MAX_SECRET_TEXT_CHARS = 500_000; // ~500 KB plain text
+const MAX_DROP_FILE_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
+const MAX_SECRET_TEXT_CHARS = APP_LIMITS.SECRET_TEXT_MAX_CHARS;
 
 const SendDropPage: React.FC = () => {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [inputMode, setInputMode] = useState<'file' | 'text'>('file');
@@ -42,34 +49,36 @@ const SendDropPage: React.FC = () => {
 
   const [isSending, setIsSending] = useState(false);
   const [backendOffline, setBackendOffline] = useState(false);
+  const [formError, setFormError] = useState<BilingualMessage | null>(null);
   const [created, setCreated] = useState<CreatedDropResult | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBackendOffline(false);
+    setFormError(null);
 
     if (inputMode === 'file' && !file) {
-      toast.error(t('Choose a file to send', 'Vui lòng chọn một tệp để gửi'));
+      setFormError(msg('Please select a file to send.', 'Vui lòng chọn tệp cần gửi.'));
       return;
     }
     if (inputMode === 'file' && file && file.size > MAX_DROP_FILE_BYTES) {
-      toast.error(
-        t(
-          'File exceeds the 100 MB drop limit. Use Local Encrypt (.zkenc) for files up to 500 MB.',
-          'Tệp vượt quá giới hạn 100 MB của link tự hủy. Hãy dùng Mã hóa (.zkenc) cho tệp tới 500 MB.'
+      setFormError(
+        msg(
+          `File exceeds the ${APP_LIMITS.SERVER_UPLOAD_MB} MB limit. Use Encrypt (.zkenc) for larger files.`,
+          `Tệp vượt quá giới hạn ${APP_LIMITS.SERVER_UPLOAD_MB} MB. Hãy dùng Mã hóa (.zkenc) cho tệp lớn hơn.`
         )
       );
       return;
     }
     if (inputMode === 'text' && !secretText.trim()) {
-      toast.error(t('Paste secret text or credentials', 'Vui lòng dán nội dung bí mật'));
+      setFormError(msg('Please enter your secret text.', 'Vui lòng nhập nội dung bí mật.'));
       return;
     }
     if (inputMode === 'text' && secretText.length > MAX_SECRET_TEXT_CHARS) {
-      toast.error(
-        t(
-          `Secret text exceeds ${MAX_SECRET_TEXT_CHARS.toLocaleString()} characters. Send it as a file instead.`,
-          `Văn bản mật vượt quá ${MAX_SECRET_TEXT_CHARS.toLocaleString()} ký tự. Hãy gửi dưới dạng tệp tin.`
+      setFormError(
+        msg(
+          `Text exceeds ${MAX_SECRET_TEXT_CHARS.toLocaleString()} characters. Send it as a file instead.`,
+          `Văn bản vượt quá ${MAX_SECRET_TEXT_CHARS.toLocaleString()} ký tự. Hãy gửi dưới dạng tệp tin.`
         )
       );
       return;
@@ -137,18 +146,11 @@ const SendDropPage: React.FC = () => {
         hasPin: enc.hasPin,
         tamperSealed: tamperSeal,
       });
-      toast.success(t('One-time encrypted link created!', 'Đã tạo đường link mã hóa tự hủy!'));
     } catch (err: any) {
       if (!err?.response) {
         setBackendOffline(true);
-        toast.error(
-          t(
-            'Handoff server is offline — you can use Offline .locked.html mode instead.',
-            'Server Handoff chưa bật — bạn có thể dùng chế độ Đóng gói Offline .locked.html.'
-          )
-        );
       } else {
-        toast.error(err?.response?.data?.detail || t('Failed to create link', 'Tạo link thất bại'));
+        setFormError(toFriendlyError(err, 'upload'));
       }
     } finally {
       setIsSending(false);
@@ -312,7 +314,7 @@ const SendDropPage: React.FC = () => {
                 onChange={(e) => setMaxDownloads(Number(e.target.value))}
                 className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
               >
-                <option value={1}>{t('1 download (Burn immediately)', '1 lượt mở (Hủy ngay lập tức)')}</option>
+                <option value={1}>{t('1 view (auto-burn)', '1 lượt mở (tự hủy)')}</option>
                 <option value={3}>{t('3 downloads', '3 lượt mở')}</option>
                 <option value={5}>{t('5 downloads', '5 lượt mở')}</option>
               </select>
@@ -333,14 +335,14 @@ const SendDropPage: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1.5">
-                {t('Optional PIN (extra layer)', 'Mã PIN tùy chọn (bảo vệ kép)')}
+                {t('Optional PIN', 'Mã PIN (tùy chọn)')}
               </label>
               <input
                 type="text"
                 data-testid="drop-pin-input"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                placeholder={t('e.g. 482910 (optional)', 'vd: 482910 (để trống nếu không cần)')}
+                placeholder={t('e.g. 482910', 'vd: 482910')}
                 className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
               />
             </div>
@@ -354,12 +356,15 @@ const SendDropPage: React.FC = () => {
               className="rounded border-secondary-300 text-primary-600"
             />
             <span>
-              {t(
-                'Add Post-Quantum tamper-proof seal (proves content was not altered in transit)',
-                'Đóng dấu chống giả mạo kháng lượng tử (chứng minh nội dung nguyên vẹn 100%)'
-              )}
+              {t('Tamper-proof seal', 'Đóng dấu chống chỉnh sửa')}
             </span>
           </label>
+
+          {formError && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+              {resolveMsg(formError, lang)}
+            </div>
+          )}
 
           <button
             type="submit"

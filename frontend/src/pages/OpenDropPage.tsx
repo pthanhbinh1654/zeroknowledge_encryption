@@ -12,6 +12,12 @@ import {
 import { ZeroKnowledgeEncryption, decryptFromDrop } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 interface DropMeta {
   drop_id: string;
@@ -34,11 +40,12 @@ interface DropMeta {
 const OpenDropPage: React.FC = () => {
   const { dropId } = useParams<{ dropId: string }>();
   const location = useLocation();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const urlKey = location.hash.replace(/^#/, '').trim();
   const [meta, setMeta] = useState<DropMeta | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<BilingualMessage | null>(null);
+  const [unlockError, setUnlockError] = useState<BilingualMessage | null>(null);
   const [pin, setPin] = useState('');
   const [isUnlocking, setIsUnlocking] = useState(false);
 
@@ -60,11 +67,7 @@ const OpenDropPage: React.FC = () => {
         if (active) setMeta(res.data);
       } catch (err: any) {
         if (active) {
-          setLoadError(
-            err?.response?.status === 410
-              ? 'This secret link has expired or already self-destructed. / Đường link bí mật này đã hết hạn hoặc tự hủy.'
-              : 'Secret link not found or already destroyed. / Không tìm thấy link bí mật hoặc đã bị hủy.'
-          );
+          setLoadError(toFriendlyError(err, 'drop'));
         }
       }
     };
@@ -90,14 +93,20 @@ const OpenDropPage: React.FC = () => {
     e.preventDefault();
     if (!meta || !dropId) return;
     if (!urlKey) {
-      toast.error(t('Decryption key missing from URL (# fragment)', 'Thiếu khóa giải mã sau dấu # trong URL'));
+      setUnlockError(
+        msg(
+          'Missing decryption key after "#". Ask the sender for the complete link.',
+          'Thiếu khóa giải mã sau dấu "#". Hãy xin người gửi lại đủ đường link.'
+        )
+      );
       return;
     }
     if (meta.has_pin && !pin.trim()) {
-      toast.error(t('Enter the PIN provided by the sender', 'Vui lòng nhập mã PIN từ người gửi'));
+      setUnlockError(msg('Please enter the PIN from the sender.', 'Vui lòng nhập mã PIN từ người gửi.'));
       return;
     }
 
+    setUnlockError(null);
     setIsUnlocking(true);
     try {
       let ciphertext: Uint8Array;
@@ -133,6 +142,11 @@ const OpenDropPage: React.FC = () => {
       );
 
       setBurnedNow(isBurned);
+      setMeta((prev) =>
+        prev
+          ? { ...prev, downloads_remaining: isBurned ? 0 : Math.max(0, prev.downloads_remaining - 1) }
+          : prev
+      );
       setSealVerified(decrypted.signatureVerified);
       setDownloadedBytes(decrypted.plaintext);
 
@@ -141,12 +155,11 @@ const OpenDropPage: React.FC = () => {
       } else {
         triggerDownload(decrypted.plaintext, meta.filename, meta.content_type);
       }
-
-      toast.success(t('Unlocked & verified locally!', 'Đã giải mã & xác minh toàn vẹn!'));
     } catch (err: any) {
-      toast.error(
-        err?.response?.data?.detail ||
-          (err instanceof Error ? err.message : t('Unlock failed', 'Giải mã thất bại'))
+      setUnlockError(
+        meta.has_pin
+          ? msg('Wrong PIN or damaged link. Please check and try again.', 'Sai mã PIN hoặc link bị hỏng. Vui lòng thử lại.')
+          : toFriendlyError(err, 'decrypt')
       );
     } finally {
       setIsUnlocking(false);
@@ -161,7 +174,7 @@ const OpenDropPage: React.FC = () => {
       >
         <FireIcon className="h-12 w-12 mx-auto text-orange-500" />
         <h1 className="text-xl font-bold">{t('Secret No Longer Available', 'Bí mật không còn tồn tại')}</h1>
-        <p className="text-sm text-secondary-600 dark:text-secondary-400">{loadError}</p>
+        <p className="text-sm text-secondary-600 dark:text-secondary-400">{resolveMsg(loadError, lang)}</p>
         <Link
           to="/"
           className="inline-block px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold"
@@ -222,6 +235,16 @@ const OpenDropPage: React.FC = () => {
                 placeholder={t('PIN required to unlock', 'Nhập mã PIN để mở khóa')}
                 className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-sm"
               />
+            </div>
+          )}
+
+          {unlockError && (
+            <div
+              data-testid="open-drop-error"
+              className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+            >
+              <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
+              <span>{resolveMsg(unlockError, lang)}</span>
             </div>
           )}
 

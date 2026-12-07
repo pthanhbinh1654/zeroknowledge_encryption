@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { toast } from 'react-hot-toast';
 import { AuthService } from '../services/auth.service';
 import SessionFileManager from '../utils/sessionFileManager';
+import { msg, readActiveLanguage, resolveMsg } from '../utils/userFeedback';
 import type { User, LoginRequest, RegisterRequest, LoginResponse, RegisterResponse } from '../types/api';
 
 // ==================================================
@@ -142,45 +143,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (response.success && response.access_token) {
         await setAuthenticatedUser(response.access_token);
-        // Đã có toast trong page; tránh double nếu route auth đang hiện
-        if (!window.location.pathname.includes('/login')) {
-          toast.success('Đăng nhập thành công!');
-        }
       } else if (response.success === false && response.require_otp) {
-        // Cần nhập OTP
         setAuthState(prev => ({
           ...prev,
           requiresOTP: true,
           pendingEmail: response.email,
           isLoading: false
         }));
-        if (!window.location.pathname.includes('/login')) {
-          toast('Vui lòng nhập mã OTP đã gửi đến email của bạn');
-        }
       } else if ((response as any).require_verification) {
-        // Tài khoản chưa được xác thực email
         setAuthState(prev => ({
           ...prev,
           requiresEmailVerification: true,
           pendingEmail: (response as any).email,
           isLoading: false,
         }));
-        toast('Tài khoản chưa được xác thực. Vui lòng kiểm tra email của bạn.');
       } else {
-        // Không có access_token và không require OTP - có thể là lỗi
-        const errorMessage = response.message || 'Đăng nhập thất bại - không nhận được token';
+        const errorMessage = response.message || 'Login failed';
         setError(errorMessage);
-        toast.error(errorMessage);
         throw new Error(errorMessage);
       }
       
       return response;
     } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Đăng nhập thất bại';
+      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Login failed';
       setError(errorMessage);
-      if (!window.location.pathname.includes('/login')) {
-        toast.error(errorMessage);
-      }
       throw error;
     } finally {
       setLoading(false);
@@ -203,18 +189,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (response.access_token) {
         await setAuthenticatedUser(response.access_token);
-        toast.success('Xác thực OTP thành công!');
       } else {
-        // Không có access_token - có thể là lỗi
-        const errorMessage = response.message || 'Xác thực OTP thất bại - không nhận được token';
+        const errorMessage = response.message || 'OTP verification failed';
         setError(errorMessage);
-        toast.error(errorMessage);
         throw new Error(errorMessage);
       }
     } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Mã OTP không chính xác';
+      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Invalid OTP';
       setError(errorMessage);
-      toast.error(errorMessage);
       throw error;
     } finally {
       setLoading(false);
@@ -238,17 +220,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           pendingEmail: userData.email,
           isLoading: false
         }));
-        toast.success('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
-      } else {
-        // Đăng ký thành công nhưng không cần OTP
-        toast.success('Đăng ký thành công!');
       }
       
       return response;
     } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Đăng ký thất bại';
+      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Registration failed';
       setError(errorMessage);
-      toast.error(errorMessage);
       throw error;
     } finally {
       setLoading(false);
@@ -267,18 +244,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (response.access_token) {
         await setAuthenticatedUser(response.access_token);
-        toast.success('Xác thực email thành công! Chào mừng bạn!');
       } else {
-        // Không có access_token - có thể là lỗi
-        const errorMessage = response.message || 'Xác thực email thất bại - không nhận được token';
+        const errorMessage = response.message || 'Email verification failed';
         setError(errorMessage);
-        toast.error(errorMessage);
         throw new Error(errorMessage);
       }
     } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Mã OTP không chính xác';
+      const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'Invalid OTP';
       setError(errorMessage);
-      toast.error(errorMessage);
       throw error;
     } finally {
       setLoading(false);
@@ -294,8 +267,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       await AuthService.logout();
       clearAuthenticatedUser();
-      
-      toast.success('Đã đăng xuất thành công');
+      toast.success(resolveMsg(msg('Signed out', 'Đã đăng xuất'), readActiveLanguage()));
     } catch (error: any) {
       clearAuthenticatedUser();
       console.error('Logout error:', error);
@@ -421,7 +393,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'access_token' && !e.newValue) {
         clearAuthenticatedUser();
-        toast('Đã đăng xuất do thay đổi ở tab khác');
       }
     };
 
