@@ -15,7 +15,7 @@
 
 ## Công cụ này giúp bạn giải quyết việc gì?
 
-Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thuật toán phức tạp, **ZK-PQC Handoff** tập trung giải quyết **3 tình huống thực tế hàng ngày** chỉ trong 1 cú bấm (mọi thông số thuật toán chuyên sâu được cất gọn vào tab **Phòng Lab**):
+Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thuật toán phức tạp, **ZK-PQC Handoff** sắp xếp gọn thành **4 nhóm thanh bên theo đúng tác vụ** (*Giao nhận mật*, *Mã hóa tệp cục bộ*, *Công cụ Kháng lượng tử*, *Kho Vault & Tài khoản*) — giấu toàn bộ thông số kỹ thuật phức tạp cho tới khi bạn thực sự cần:
 
 | Luồng sử dụng | Tình huống thực tế hàng ngày | Cách Zero-Knowledge & PQC bảo vệ bạn |
 |---|---|---|
@@ -37,7 +37,8 @@ Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thu
 
 **Hạn chế hiện tại:**
 - Khởi nguồn từ dự án nghiên cứu học thuật và **chưa qua kiểm toán mật mã độc lập** bởi bên thứ ba.
-- Tệp >500 MB hiện gom các chunk trong RAM trình duyệt trước khi tải xuống (streaming qua Web Worker + File System Access API nằm trong lộ trình tiếp theo).
+- Giới hạn dung lượng phía trình duyệt để đảm bảo ổn định RAM: `100 MB` cho Vault / Gửi Mật / Hộp thư nhận, `50 MB` (khuyến nghị `≤ 25 MB`) cho `.locked.html`, và `500 MB` cho mã hóa `.zkenc` cục bộ (streaming multi-GB qua Web Worker + File System Access API nằm trong lộ trình tiếp theo).
+- Email thông báo/OTP thực tế chỉ gửi khi server self-hosted cấu hình `SMTP_HOST` / `SMTP_USER` (mặc định tắt ở môi trường cục bộ và hiển thị mã OTP điền nhanh khi test).
 
 ---
 
@@ -86,7 +87,7 @@ Mở **http://localhost:3000** (API docs: **http://localhost:8000/docs**, health
 cd backend
 pytest -v
 
-# Frontend: ESLint (0 cảnh báo) + Vitest (13 bộ test, 79 test) + Build + 9 kịch bản Playwright E2E full-stack trên Chrome thật
+# Frontend: ESLint (0 cảnh báo) + Vitest (10 bộ test, 67 test) + Build + 9 kịch bản Playwright E2E full-stack trên Chrome thật
 cd frontend
 npx eslint . --max-warnings=0
 npm run test:run

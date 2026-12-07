@@ -15,7 +15,7 @@
 
 ## What Problem Does It Solve?
 
-Instead of making people copy Base64 public keys or choose cipher modes, **ZK-PQC Handoff** solves **3 everyday security headaches** in one click — keeping all heavy cryptography invisible until you open the **Crypto Lab**:
+Instead of making people copy Base64 public keys or choose cipher modes, **ZK-PQC Handoff** organizes every workflow into **4 clean task-based sidebar groups** (*Secure Handoff*, *Local File Encryption*, *Post-Quantum Tools*, *Vault & Account*) — keeping all heavy cryptography invisible until you need it:
 
 | Workflow | Everyday Scenario | How Zero-Knowledge & PQC Protect You |
 |---|---|---|
@@ -42,7 +42,8 @@ Instead of making people copy Base64 public keys or choose cipher modes, **ZK-PQ
 
 **Honest limitations:**
 - Originated as an academic research project and has **not** undergone an independent third-party cryptographic audit.
-- Files larger than ~500 MB currently assemble chunks in browser RAM before download (Web Worker + File System Access API streaming is on the roadmap).
+- Enforced client-side limits for browser stability: `100 MB` for Vault / Send Secret / Dropzone uploads, `50 MB` (`≤ 25 MB` recommended) for standalone `.locked.html`, and `500 MB` for local `.zkenc` encryption (Web Worker + File System Access API streaming for multi-GB files is on the roadmap).
+- Outbound notification/OTP emails require configuring `SMTP_HOST` / `SMTP_USER` on your self-hosted server (disabled by default locally; dev OTP quick-fill is shown automatically when SMTP is unconfigured).
 
 ---
 
@@ -122,7 +123,7 @@ All suites run cleanly out of the box with zero external databases:
 cd backend
 pytest -v
 
-# Frontend: ESLint (0 warnings) + Vitest (13 suites, 79 tests) + Production Build + 9 Full-Stack Chrome E2E Tests
+# Frontend: ESLint (0 warnings) + Vitest (10 suites, 67 tests) + Production Build + 9 Full-Stack Chrome E2E Tests
 cd frontend
 npx eslint . --max-warnings=0
 npm run test:run

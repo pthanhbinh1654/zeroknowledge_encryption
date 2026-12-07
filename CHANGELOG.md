@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.1] — UX Polish, Live QA Hardening & Frontend Slim-Down
+
+### Changed & Improved
+- **Task-Based 4-Group Navigation (`StudioLayout.tsx`):** Reorganized navigation into 4 clear sidebar groups (*Secure Handoff*, *Local File Encryption*, *Post-Quantum Tools*, *Vault & Account*) with a responsive mobile slide-over drawer and unified EN/VI + Dark/Light header controls.
+- **Canonical `.zkenc` Vault Downloads & Hybrid Vault Decryption:** Vault encrypted downloads now pack ciphertext + `X-File-Metadata` into standard `.zkenc v1` files (directly inspectable & decryptable in `/decrypt`), and Vault `DecryptModal` auto-detects and decrypts `ML-KEM-1024` / `X25519` hybrid files.
+- **Keys, Sign & Benchmark UX (`StudioKeysBenchmarkPage.tsx`):** Grouped 5 algorithms by purpose (*File Encryption* vs *Digital Signatures*) with plain-language guides, explicit color-coded labels above every Private/Public/Signature box, and 1-click Copy + `.key`/`.sig` download buttons.
+- **Explicit Pre-Flight Limits & Honest Settings:** Added visible size/character guards (`100 MB` Vault/Send/Dropzone, `50 MB` Offline `.locked.html`, `500 MB` local `.zkenc`, `500k` text chars), deep-linked 2FA shortcuts straight to `/settings?tab=security`, removed the redundant Preferences tab, and added an honest SMTP delivery notice.
+
+### Fixed
+- Fixed SQLite ISO-string `uploaded_at.isoformat()` crash in `EncryptedFileService.get_user_file_stats()` that caused Dashboard Vault counts and algorithm charts to display `0`.
+- Fixed optional hCaptcha bypass when `VITE_HCAPTCHA_SITE_KEY` is unset, `AuthContext` sync after email OTP verification, PIN retry caching on one-time drops, Vault `file_id`/`auth_tag`/rename/delete synchronization, and Settings notification toggles.
+- Defaulted direct `python main.py` execution to `HOST=127.0.0.1` (overridable via `HOST`/`PORT` env vars; Docker continues binding `0.0.0.0` explicitly).
+
+### Slim-Down & Performance (Measured)
+- Migrated `OfflineExportManager` from `@mui/material` + `framer-motion` + `file-saver` to pure Tailwind CSS + Heroicons + native Blob download.
+- Removed **34 unreachable legacy files (~11,683 lines)** and pruned **31 unused runtime dependencies** (`47 -> 16`, removing 144 transitive packages).
+- Cut production `dist/` size from **`1,238.2 KB` -> `968.1 KB` (-21.8%)**, eliminated `vendor-mui` (**`298.5 KB` -> `0 KB`**), reduced `VaultPortalPage` chunk (**`248.6 KB` -> `149.9 KB`**), and cut bundled Vite modules by **44.8%** (`2,639 -> 1,457`).
+
 ## [1.1.0] — Zero-Knowledge Secure Handoff UX Pivot
 
 ### Added
