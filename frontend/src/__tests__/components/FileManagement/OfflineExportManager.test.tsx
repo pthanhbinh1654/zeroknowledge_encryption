@@ -3,12 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OfflineExportManager from '../../../components/FileManagement/OfflineExportManager';
 import SessionFileManager from '../../../utils/sessionFileManager';
-import { saveAs } from 'file-saver';
 import { toast } from 'react-hot-toast';
-
-vi.mock('file-saver', () => ({
-  saveAs: vi.fn(),
-}));
 
 vi.mock('react-hot-toast', () => ({
   toast: {
@@ -45,6 +40,8 @@ describe('OfflineExportManager Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-offline-zip');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     mockGetFile.mockResolvedValue({
       id: 'file1',
       filename: 'test1.txt',
@@ -91,7 +88,7 @@ describe('OfflineExportManager Component', () => {
     fireEvent.click(buttons[0]);
 
     await waitFor(() => {
-      expect(saveAs).toHaveBeenCalled();
+      expect(URL.createObjectURL).toHaveBeenCalled();
       expect(onExportComplete).toHaveBeenCalledWith(
         expect.objectContaining({
           fileCount: 2,

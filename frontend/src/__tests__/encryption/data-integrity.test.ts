@@ -7,7 +7,18 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ZeroKnowledgeEncryption } from '../../crypto/zero_knowledge';
-import { sha256 } from 'js-sha256';
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+
+const sha256 = (data: Uint8Array | ArrayBuffer | string): string => {
+  const bytes =
+    typeof data === 'string'
+      ? utf8ToBytes(data)
+      : data instanceof Uint8Array
+        ? data
+        : new Uint8Array(data);
+  return bytesToHex(nobleSha256(bytes));
+};
 
 describe('Data Integrity Tests', () => {
   let testFiles: { [key: string]: File } = {};

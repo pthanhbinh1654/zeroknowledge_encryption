@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
@@ -30,19 +30,13 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined
-          if (id.includes('@noble/') || id.includes('jszip') || id.includes('js-sha256')) {
-            return 'vendor-crypto'
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('@noble/') || id.includes('jszip')) {
+            return 'vendor-crypto';
           }
-          if (id.includes('@mui/') || id.includes('@emotion/')) {
-            return 'vendor-mui'
-          }
-          if (id.includes('recharts') || id.includes('chart.js') || id.includes('d3-')) {
-            return 'vendor-charts'
-          }
-          return undefined
+          return undefined;
         },
       },
     },
   },
-})
+});

@@ -1,40 +1,15 @@
 import React, { useState, useCallback } from 'react';
-import { 
+import {
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   DocumentIcon,
-  InformationCircleIcon
+  InformationCircleIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { 
-  Typography, 
-  Button, 
-  Paper,
-  Alert,
-  Card,
-  CardContent,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  LinearProgress,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions
-} from '@mui/material';
-import { motion } from 'framer-motion';
 import { toast } from 'react-hot-toast';
-import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
 
-// Import services
 import SessionFileManager from '../../utils/sessionFileManager';
-
-// Removed BackendFileService - using FileService instead
-
-// ==================================================
-// TYPES & INTERFACES
-// ==================================================
 
 interface OfflinePackage {
   version: string;
@@ -44,8 +19,8 @@ interface OfflinePackage {
     filename: string;
     size: number;
     algorithm: string;
-    metadata: any;
-    encrypted_data: string; // Base64 encoded
+    metadata: unknown;
+    encrypted_data: string;
   }>;
   signature?: string;
   checksum: string;
@@ -66,39 +41,84 @@ interface OfflineExportManagerProps {
     algorithm: string;
     uploaded_at: string;
   }>;
-  onExportComplete?: (packageInfo: any) => void;
-  onImportComplete?: (importedFiles: any[]) => void;
+  onExportComplete?: (packageInfo: {
+    filename: string;
+    fileCount: number;
+    size: number;
+    checksum: string;
+  }) => void;
+  onImportComplete?: (importedFiles: Array<Record<string, unknown>>) => void;
   className?: string;
 }
 
-// ==================================================
-// OFFLINE EXPORT MANAGER COMPONENT
-// ==================================================
+const arrayBufferToBase64 = (buffer: ArrayBuffer | Uint8Array): string => {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const CHUNK_SIZE = 0x8000; // 32 KB chunks to avoid call stack overflow
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE)));
+  }
+  return btoa(parts.join(''));
+};
+
+const base64ToArrayBuffer = (base64: string): ArrayBuffer => {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+};
+
+const calculateSHA256 = async (data: string): Promise<string> => {
+  const dataBuffer = new TextEncoder().encode(data);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+};
+
+const triggerBlobDownload = (blob: Blob, filename: string): void => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
+const formatFileSize = (bytes: number): string => {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+};
 
 const OfflineExportManager: React.FC<OfflineExportManagerProps> = ({
   selectedFiles,
   onExportComplete,
   onImportComplete,
-  className
+  className = '',
 }) => {
-  // State management
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress>({
     stage: 'preparing',
     progress: 0,
-    message: 'Sẵn sàng xuất file'
+    message: 'Sẵn sàng xuất file',
   });
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [selectedImportFile, setSelectedImportFile] = useState<File | null>(null);
 
-  // ==================================================
-  // EXPORT FUNCTIONS
-  // ==================================================
-
-  const updateProgress = useCallback((stage: ExportProgress['stage'], progress: number, message: string, currentFile?: string) => {
-    setExportProgress({ stage, progress, message, currentFile });
-  }, []);
+  const updateProgress = useCallback(
+    (stage: ExportProgress['stage'], progress: number, message: string, currentFile?: string) => {
+      setExportProgress({ stage, progress, message, currentFile });
+    },
+    []
+  );
 
   const handleExportOffline = useCallback(async () => {
     if (selectedFiles.length === 0) {
@@ -107,118 +127,86 @@ const OfflineExportManager: React.FC<OfflineExportManagerProps> = ({
     }
 
     setIsExporting(true);
-    
+
     try {
-      // Stage 1: Preparing
       updateProgress('preparing', 10, 'Đang chuẩn bị xuất file...', 'Khởi tạo package');
-      
+
       const offlinePackage: OfflinePackage = {
         version: '1.0.0',
         created_at: new Date().toISOString(),
         files: [],
-        checksum: ''
+        checksum: '',
       };
 
-      // Stage 2: Downloading files
-      updateProgress('downloading', 20, 'Đang tải file từ server...', '');
-      
+      updateProgress('downloading', 20, 'Đang tải file từ Vault...', '');
+
       for (let i = 0; i < selectedFiles.length; i++) {
         const file = selectedFiles[i];
         const progressPercent = 20 + (i / selectedFiles.length) * 50;
-        
         updateProgress('downloading', progressPercent, 'Đang tải file...', file.filename);
-        
+
         try {
-          // Download encrypted file and metadata
           const fileData = await SessionFileManager.getFile(file.id);
           if (!fileData) continue;
-          
-          // Convert ArrayBuffer to Base64
-          const base64Data = arrayBufferToBase64(fileData.encryptedData);
-          
+
           offlinePackage.files.push({
             id: file.id,
             filename: file.filename,
             size: file.size,
             algorithm: file.algorithm,
             metadata: fileData.metadata,
-            encrypted_data: base64Data
+            encrypted_data: arrayBufferToBase64(fileData.encryptedData),
           });
-          
         } catch (error) {
           console.error(`Failed to download file ${file.filename}:`, error);
           toast.error(`Lỗi khi tải file: ${file.filename}`);
         }
       }
 
-      // Stage 3: Packaging
       updateProgress('packaging', 80, 'Đang đóng gói file...', 'Tạo package offline');
-      
-      // Calculate checksum
-      const packageJson = JSON.stringify(offlinePackage, null, 2);
-      const checksum = await calculateSHA256(packageJson);
-      offlinePackage.checksum = checksum;
 
-      // Create ZIP package
+      const packageJson = JSON.stringify(offlinePackage, null, 2);
+      offlinePackage.checksum = await calculateSHA256(packageJson);
+
       const zip = new JSZip();
-      
-      // Add package metadata
       zip.file('package.json', JSON.stringify(offlinePackage, null, 2));
-      
-      // Add individual encrypted files
-      offlinePackage.files.forEach(file => {
+
+      offlinePackage.files.forEach((file) => {
         const fileData = base64ToArrayBuffer(file.encrypted_data);
         zip.file(`files/${file.id}.enc`, fileData);
         zip.file(`metadata/${file.id}.json`, JSON.stringify(file.metadata, null, 2));
       });
-      
-      // Add README
-      const readme = `
-# Zero Knowledge Encrypted Files - Offline Package
 
-This package contains encrypted files that can be decrypted offline using the Zero Knowledge Encryption system.
-
-## Package Information
-- Version: ${offlinePackage.version}
-- Created: ${offlinePackage.created_at}
-- Files: ${offlinePackage.files.length}
-- Checksum: ${offlinePackage.checksum}
-
-## Usage
-1. Upload this package to the Zero Knowledge Encryption system
-2. Use the decrypt function with your original password/key
-3. Files will be decrypted and restored to their original format
-
-## Security Notes
-- This package contains only encrypted data
-- No passwords or keys are included
-- Only you can decrypt these files with your original credentials
-- Keep this package secure as it contains your encrypted data
-      `;
-      
+      const readme = [
+        '# Zero Knowledge Encrypted Files - Offline Package',
+        '',
+        `- Version: ${offlinePackage.version}`,
+        `- Created: ${offlinePackage.created_at}`,
+        `- Files: ${offlinePackage.files.length}`,
+        `- Checksum: ${offlinePackage.checksum}`,
+        '',
+        'This package contains only encrypted ciphertext and metadata. No passwords or keys are included.',
+      ].join('\n');
       zip.file('README.md', readme);
 
-      // Generate and download ZIP
       updateProgress('packaging', 95, 'Đang tạo file tải xuống...', 'Hoàn tất package');
-      
+
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
       const filename = `zero_knowledge_package_${timestamp}.zip`;
-      
-      saveAs(zipBlob, filename);
-      
-      // Stage 4: Complete
+
+      triggerBlobDownload(zipBlob, filename);
+
       updateProgress('complete', 100, 'Xuất file hoàn tất!', `Đã tạo package: ${filename}`);
-      
+
       onExportComplete?.({
         filename,
         fileCount: offlinePackage.files.length,
         size: zipBlob.size,
-        checksum: offlinePackage.checksum
+        checksum: offlinePackage.checksum,
       });
-      
+
       toast.success(`Đã xuất ${offlinePackage.files.length} file thành công!`);
-      
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Lỗi không xác định';
       toast.error(`Lỗi khi xuất file: ${errorMessage}`);
@@ -228,10 +216,6 @@ This package contains encrypted files that can be decrypted offline using the Ze
     }
   }, [selectedFiles, onExportComplete, updateProgress]);
 
-  // ==================================================
-  // IMPORT FUNCTIONS
-  // ==================================================
-
   const handleImportOffline = useCallback(async () => {
     if (!selectedImportFile) {
       toast.error('Vui lòng chọn file package để import');
@@ -239,48 +223,42 @@ This package contains encrypted files that can be decrypted offline using the Ze
     }
 
     setIsImporting(true);
-    
+
     try {
-      // Read ZIP file
       const zip = new JSZip();
       const zipContent = await zip.loadAsync(selectedImportFile);
-      
-      // Read package.json
+
       const packageFile = zipContent.file('package.json');
       if (!packageFile) {
         throw new Error('Package không hợp lệ: thiếu package.json');
       }
-      
+
       const packageJson = await packageFile.async('text');
       const offlinePackage: OfflinePackage = JSON.parse(packageJson);
-      
-      // Verify checksum
-      const calculatedChecksum = await calculateSHA256(JSON.stringify({
-        ...offlinePackage,
-        checksum: ''
-      }, null, 2));
-      
+
+      const calculatedChecksum = await calculateSHA256(
+        JSON.stringify({ ...offlinePackage, checksum: '' }, null, 2)
+      );
+
       if (calculatedChecksum !== offlinePackage.checksum) {
         throw new Error('Package bị hỏng: checksum không khớp');
       }
-      
-      // Process imported files
-      const importedFiles = offlinePackage.files.map(file => ({
+
+      const importedFiles = offlinePackage.files.map((file) => ({
         id: file.id,
         filename: file.filename,
         size: file.size,
         algorithm: file.algorithm,
         metadata: file.metadata,
         encrypted_data: file.encrypted_data,
-        source: 'offline_import'
+        source: 'offline_import',
       }));
-      
+
       onImportComplete?.(importedFiles);
       toast.success(`Đã import ${importedFiles.length} file thành công!`);
-      
+
       setShowImportDialog(false);
       setSelectedImportFile(null);
-      
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Lỗi không xác định';
       toast.error(`Lỗi khi import: ${errorMessage}`);
@@ -289,218 +267,182 @@ This package contains encrypted files that can be decrypted offline using the Ze
     }
   }, [selectedImportFile, onImportComplete]);
 
-  // ==================================================
-  // HELPER FUNCTIONS
-  // ==================================================
-
-  const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
-  };
-
-  const base64ToArrayBuffer = (base64: string): ArrayBuffer => {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes.buffer;
-  };
-
-  const calculateSHA256 = async (data: string): Promise<string> => {
-    const encoder = new TextEncoder();
-    const dataBuffer = encoder.encode(data);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  };
-
-  const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
   return (
-    <div className={`space-y-6 ${className}`}>
+    <div className={`space-y-5 ${className}`}>
       {/* Header */}
       <div className="text-center">
-        <ArrowDownTrayIcon className="mx-auto h-12 w-12 text-primary-600 dark:text-primary-400 mb-4" />
-        <Typography variant="h5" className="text-gray-900 dark:text-white font-bold mb-2">
+        <ArrowDownTrayIcon className="mx-auto h-10 w-10 text-primary-600 dark:text-primary-400 mb-3" />
+        <h2 className="text-xl font-bold text-secondary-900 dark:text-white mb-1">
           Xuất/Nhập File Offline
-        </Typography>
-        <Typography variant="body1" className="text-gray-600 dark:text-gray-400">
-          Tạo package offline để sử dụng file đã mã hóa mà không cần internet
-        </Typography>
+        </h2>
+        <p className="text-sm text-secondary-600 dark:text-secondary-400">
+          Tạo package offline để lưu trữ bản mã dự phòng mà không cần internet
+        </p>
       </div>
 
       {/* Export Section */}
-      <Paper className="p-6">
-        <Typography variant="h6" className="mb-4">
+      <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 space-y-4">
+        <h3 className="text-base font-semibold text-secondary-900 dark:text-white">
           Xuất File Offline
-        </Typography>
-        
+        </h3>
+
         {selectedFiles.length > 0 ? (
           <div className="space-y-4">
-            {/* Selected Files List */}
-            <Card variant="outlined">
-              <CardContent>
-                <Typography variant="subtitle2" className="mb-2">
-                  File đã chọn ({selectedFiles.length})
-                </Typography>
-                <List dense>
-                  {selectedFiles.slice(0, 5).map((file, index) => (
-                    <ListItem key={index} disablePadding>
-                      <ListItemIcon>
-                        <DocumentIcon className="h-5 w-5 text-blue-500" />
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={file.filename}
-                        secondary={`${formatFileSize(file.size)} • ${file.algorithm}`}
-                      />
-                    </ListItem>
-                  ))}
-                  {selectedFiles.length > 5 && (
-                    <ListItem disablePadding>
-                      <ListItemText
-                        primary={`... và ${selectedFiles.length - 5} file khác`}
-                        className="text-gray-500"
-                      />
-                    </ListItem>
-                  )}
-                </List>
-              </CardContent>
-            </Card>
+            <div className="rounded-lg border border-secondary-200 dark:border-secondary-800 bg-secondary-50 dark:bg-secondary-950 p-3.5 space-y-2">
+              <div className="text-xs font-semibold text-secondary-700 dark:text-secondary-300">
+                File đã chọn ({selectedFiles.length})
+              </div>
+              <ul className="divide-y divide-secondary-200/70 dark:divide-secondary-800 text-xs">
+                {selectedFiles.slice(0, 5).map((file) => (
+                  <li key={file.id} className="py-1.5 flex items-center gap-2.5">
+                    <DocumentIcon className="h-4 w-4 text-primary-500 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-secondary-900 dark:text-white truncate">
+                        {file.filename}
+                      </div>
+                      <div className="text-secondary-500">
+                        {formatFileSize(file.size)} • {file.algorithm}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+                {selectedFiles.length > 5 && (
+                  <li className="pt-1.5 text-secondary-500">
+                    ... và {selectedFiles.length - 5} file khác
+                  </li>
+                )}
+              </ul>
+            </div>
 
-            {/* Export Progress */}
             {isExporting && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-              >
-                <Card variant="outlined">
-                  <CardContent>
-                    <Typography variant="subtitle2" className="mb-2">
-                      {exportProgress.message}
-                    </Typography>
-                    <LinearProgress 
-                      variant="determinate" 
-                      value={exportProgress.progress}
-                      className="mb-2"
-                    />
-                    <Typography variant="caption" className="text-gray-500">
-                      {exportProgress.currentFile && `Đang xử lý: ${exportProgress.currentFile}`}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </motion.div>
+              <div className="rounded-lg border border-secondary-200 dark:border-secondary-800 bg-secondary-50 dark:bg-secondary-950 p-3.5 space-y-2">
+                <div className="text-xs font-semibold text-secondary-800 dark:text-secondary-200">
+                  {exportProgress.message}
+                </div>
+                <div className="h-2 w-full rounded-full bg-secondary-200 dark:bg-secondary-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary-600 transition-all duration-200"
+                    style={{ width: `${Math.min(100, Math.max(0, exportProgress.progress))}%` }}
+                  />
+                </div>
+                {exportProgress.currentFile && (
+                  <div className="text-[11px] text-secondary-500">
+                    Đang xử lý: {exportProgress.currentFile}
+                  </div>
+                )}
+              </div>
             )}
 
-            {/* Export Button */}
-            <Button
-              variant="contained"
-              size="large"
+            <button
+              type="button"
               onClick={handleExportOffline}
               disabled={isExporting}
-              startIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
-              fullWidth
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
             >
-              {isExporting ? 'Đang xuất file...' : 'Xuất File Offline'}
-            </Button>
+              <ArrowDownTrayIcon className="h-5 w-5" />
+              <span>{isExporting ? 'Đang xuất file...' : 'Xuất File Offline'}</span>
+            </button>
           </div>
         ) : (
-          <Alert severity="info">
-            <Typography variant="body2">
-              Vui lòng chọn file từ danh sách để xuất offline
-            </Typography>
-          </Alert>
+          <div className="rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50 dark:bg-blue-950/30 p-3.5 text-xs text-blue-800 dark:text-blue-200">
+            Vui lòng chọn file từ danh sách để xuất offline
+          </div>
         )}
-      </Paper>
+      </div>
 
       {/* Import Section */}
-      <Paper className="p-6">
-        <Typography variant="h6" className="mb-4">
+      <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 space-y-3">
+        <h3 className="text-base font-semibold text-secondary-900 dark:text-white">
           Nhập File Offline
-        </Typography>
-        
-        <Button
-          variant="outlined"
-          size="large"
+        </h3>
+        <button
+          type="button"
           onClick={() => setShowImportDialog(true)}
-          startIcon={<ArrowUpTrayIcon className="h-5 w-5" />}
-          fullWidth
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 text-secondary-800 dark:text-secondary-200 text-sm font-semibold transition-colors"
         >
-          Nhập Package Offline
-        </Button>
-      </Paper>
+          <ArrowUpTrayIcon className="h-5 w-5" />
+          <span>Nhập Package Offline</span>
+        </button>
+      </div>
 
       {/* Import Dialog */}
-      <Dialog 
-        open={showImportDialog} 
-        onClose={() => setShowImportDialog(false)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>Nhập Package Offline</DialogTitle>
-        <DialogContent>
-          <div className="space-y-4 pt-2">
-            <Button
-              variant="outlined"
-              component="label"
-              fullWidth
-              startIcon={<ArrowUpTrayIcon className="h-4 w-4" />}
-            >
-              {selectedImportFile ? selectedImportFile.name : 'Chọn file package (.zip)'}
-              <input
-                type="file"
-                hidden
-                accept=".zip"
-                onChange={(e) => setSelectedImportFile(e.target.files?.[0] || null)}
-              />
-            </Button>
-            
-            {selectedImportFile && (
-              <Alert severity="info">
-                <Typography variant="body2">
-                  File: {selectedImportFile.name}<br/>
-                  Kích thước: {formatFileSize(selectedImportFile.size)}
-                </Typography>
-              </Alert>
-            )}
-          </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setShowImportDialog(false)}>
-            Hủy
-          </Button>
-          <Button 
-            onClick={handleImportOffline}
-            disabled={!selectedImportFile || isImporting}
-            variant="contained"
+      {showImportDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-xl space-y-4"
           >
-            {isImporting ? 'Đang nhập...' : 'Nhập File'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+            <div className="flex items-center justify-between">
+              <h4 className="text-base font-bold text-secondary-900 dark:text-white">
+                Nhập Package Offline
+              </h4>
+              <button
+                type="button"
+                aria-label="Đóng"
+                onClick={() => setShowImportDialog(false)}
+                className="p-1 rounded-lg text-secondary-400 hover:text-secondary-700 dark:hover:text-secondary-200"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="w-full cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 text-sm font-medium text-secondary-700 dark:text-secondary-300 transition-colors">
+                <ArrowUpTrayIcon className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {selectedImportFile ? selectedImportFile.name : 'Chọn file package (.zip)'}
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  accept=".zip"
+                  onChange={(e) => setSelectedImportFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              {selectedImportFile && (
+                <div className="rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50 dark:bg-blue-950/30 p-3 text-xs text-blue-800 dark:text-blue-200 space-y-0.5">
+                  <div>File: {selectedImportFile.name}</div>
+                  <div>Kích thước: {formatFileSize(selectedImportFile.size)}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowImportDialog(false)}
+                className="px-3.5 py-2 rounded-lg border border-secondary-300 dark:border-secondary-700 text-xs font-semibold hover:bg-secondary-100 dark:hover:bg-secondary-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleImportOffline}
+                disabled={!selectedImportFile || isImporting}
+                className="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {isImporting ? 'Đang nhập...' : 'Nhập File'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Information */}
-      <Alert severity="info" icon={<InformationCircleIcon className="h-5 w-5" />}>
-        <Typography variant="body2" className="font-medium mb-1">
-          Về tính năng Offline Export:
-        </Typography>
-        <ul className="text-sm space-y-1 ml-4">
-          <li>• Package chứa file đã mã hóa và metadata cần thiết</li>
-          <li>• Không chứa password hoặc key - vẫn đảm bảo Zero Knowledge</li>
-          <li>• Có thể sử dụng offline và upload lại để giải mã</li>
-          <li>• Bao gồm checksum để đảm bảo tính toàn vẹn</li>
-        </ul>
-      </Alert>
+      <div className="rounded-xl border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 p-4 flex items-start gap-3 text-xs text-blue-900 dark:text-blue-200">
+        <InformationCircleIcon className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <div className="font-semibold">Về tính năng Offline Export:</div>
+          <ul className="space-y-0.5 list-disc pl-4">
+            <li>Package chứa file đã mã hóa và metadata cần thiết</li>
+            <li>Không chứa password hoặc key - vẫn đảm bảo Zero Knowledge</li>
+            <li>Có thể sử dụng offline và upload lại để giải mã</li>
+            <li>Bao gồm checksum để đảm bảo tính toàn vẹn</li>
+          </ul>
+        </div>
+      </div>
     </div>
   );
 };
