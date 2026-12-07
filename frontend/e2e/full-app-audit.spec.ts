@@ -344,13 +344,11 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.getByRole('button', { name: /Save Profile|Cập nhật thông tin/i }).click();
     await expect(page.locator('body')).toContainText(/Profile updated successfully|Cập nhật thông tin thành công/i);
 
-    // Security tab: Toggle 2FA ON then OFF, Change Password
+    // Security tab: Enable 2FA ON, Change Password -> Logout -> Verify REAL 2FA Login OTP Flow!
     await page.getByTestId('settings-tab-security').click();
     const twoFaToggle = page.getByTestId('toggle-2fa-btn');
     await twoFaToggle.click();
     await expect(page.locator('body')).toContainText(/Two-factor authentication enabled|Đã bật xác thực 2 yếu tố/i);
-    await twoFaToggle.click();
-    await expect(page.locator('body')).toContainText(/Two-factor authentication disabled|Đã tắt xác thực 2 yếu tố/i);
 
     // Change Password
     const pwInputs = page.locator('form input[type="password"]');
@@ -367,6 +365,22 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     const classBefore = (await firstNotifToggle.getAttribute('class')) || '';
     await firstNotifToggle.click();
     await expect(firstNotifToggle).not.toHaveAttribute('class', classBefore);
+
+    // Logout -> Login WITH 2FA ENABLED -> MUST show TwoFactorStep (NOT bounce back to blank /login!)
+    await page.getByTitle(/Sign out|Đăng xuất/i).click();
+    await page.goto('/login');
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(updatedPass);
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await expect(page.getByTestId('twofa-step-card')).toBeVisible();
+    await page.getByTestId('twofa-quick-fill-btn').click();
+    await page.getByTestId('twofa-verify-btn').click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+
+    // Disable 2FA so Forgot/Reset Password flow can test password-only login next
+    await page.goto('/settings?tab=security');
+    await page.getByTestId('toggle-2fa-btn').click();
+    await expect(page.locator('body')).toContainText(/Two-factor authentication disabled|Đã tắt xác thực 2 yếu tố/i);
 
     // Logout and test Forgot Password -> Dev OTP -> Reset Password -> Login with reset password!
     await page.getByTitle(/Sign out|Đăng xuất/i).click();

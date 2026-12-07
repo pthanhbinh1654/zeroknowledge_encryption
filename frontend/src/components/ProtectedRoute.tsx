@@ -30,10 +30,10 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   redirectTo = '/login' 
 }) => {
   const location = useLocation();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isInitialized } = useAuth();
 
-  // Nếu đang loading authentication state, hiển thị loading
-  if (isLoading) {
+  // Chỉ hiển thị spinner khi khởi động kiểm tra phiên lần đầu
+  if (!isInitialized) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-secondary-50 dark:bg-secondary-900">
         <LoadingSpinner size="large" />

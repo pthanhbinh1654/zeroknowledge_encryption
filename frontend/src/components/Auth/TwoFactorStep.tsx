@@ -8,7 +8,7 @@ interface TwoFactorStepProps {
   onResendOTP: () => Promise<void>;
   onBack?: () => void;
   isLoading: boolean;
-  developmentOTP?: string;
+  developmentOTP?: string | null;
 }
 
 const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
@@ -17,55 +17,29 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
   onResendOTP,
   onBack,
   isLoading,
-  developmentOTP
+  developmentOTP,
 }) => {
-  const [otpCode, setOtpCode] = useState('');
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Countdown timer for resend OTP
+  const otpCode = digits.join('');
+
   useEffect(() => {
     if (countdown > 0) {
       const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
       return () => clearTimeout(timer);
-    } else {
-      setCanResend(true);
     }
+    setCanResend(true);
   }, [countdown]);
 
-  // Auto-focus first input
   useEffect(() => {
     inputRefs.current[0]?.focus();
   }, []);
 
-  const handleInputChange = (index: number, value: string) => {
-    if (value.length > 1) return; // Only allow single digit
-    
-    const newOtpCode = otpCode.split('');
-    newOtpCode[index] = value;
-    const updatedOtpCode = newOtpCode.join('');
-    setOtpCode(updatedOtpCode);
-
-    // Auto-focus next input
-    if (value && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-
-    // Auto-submit when all 6 digits are entered
-    if (updatedOtpCode.length === 6) {
-      handleVerify(updatedOtpCode);
-    }
-  };
-
-  const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !otpCode[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    }
-  };
-
   const handleVerify = async (code?: string) => {
-    const codeToVerify = code || otpCode;
+    const codeToVerify = (code ?? otpCode).replace(/\D/g, '');
     if (codeToVerify.length !== 6) {
       toast.error('Vui lòng nhập đầy đủ 6 chữ số');
       return;
@@ -74,20 +48,76 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
     try {
       await onVerify(codeToVerify);
     } catch {
-      // Reset OTP input on error
-      setOtpCode('');
+      setDigits(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     }
   };
 
+  const handleInputChange = (index: number, raw: string) => {
+    const clean = raw.replace(/\D/g, '');
+    if (clean.length > 1) {
+      // Handle paste or autofill into a single box
+      const next = clean.slice(0, 6).split('');
+      while (next.length < 6) next.push('');
+      setDigits(next);
+      if (clean.length >= 6) {
+        void handleVerify(clean.slice(0, 6));
+      } else {
+        inputRefs.current[Math.min(5, clean.length)]?.focus();
+      }
+      return;
+    }
+
+    const next = [...digits];
+    next[index] = clean;
+    setDigits(next);
+
+    if (clean && index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+
+    const joined = next.join('');
+    if (joined.length === 6) {
+      void handleVerify(joined);
+    }
+  };
+
+  const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
+    if (e.key === 'Backspace' && !digits[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    const next = pasted.split('');
+    while (next.length < 6) next.push('');
+    setDigits(next);
+    if (pasted.length === 6) {
+      void handleVerify(pasted);
+    } else {
+      inputRefs.current[Math.min(5, pasted.length)]?.focus();
+    }
+  };
+
+  const handleQuickFill = () => {
+    if (!developmentOTP) return;
+    const clean = developmentOTP.replace(/\D/g, '').slice(0, 6);
+    const next = clean.split('');
+    while (next.length < 6) next.push('');
+    setDigits(next);
+  };
+
   const handleResend = async () => {
     if (!canResend) return;
-    
+
     try {
       await onResendOTP();
       setCountdown(60);
       setCanResend(false);
-      setOtpCode('');
+      setDigits(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
       toast.success('Mã OTP mới đã được gửi');
     } catch {
@@ -96,7 +126,7 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div data-testid="twofa-step-card" className="space-y-6">
       {/* Header */}
       <div className="text-center">
         <div className="mx-auto flex items-center justify-center w-12 h-12 rounded-full bg-primary-100 dark:bg-primary-900">
@@ -113,30 +143,43 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
         </p>
       </div>
 
-      {/* Development OTP Display */}
+      {/* Development / 0-SMTP OTP Display */}
       {developmentOTP && (
-        <div className="p-3 bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 rounded-lg">
-          <p className="text-sm text-warning-800 dark:text-warning-200">
-            <strong>Development Mode:</strong> OTP Code: <code className="font-mono">{developmentOTP}</code>
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg flex items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+            <strong>Mã OTP cục bộ (0-SMTP):</strong>{' '}
+            <code className="font-mono font-bold tracking-wider">{developmentOTP}</code>
           </p>
+          <button
+            type="button"
+            data-testid="twofa-quick-fill-btn"
+            onClick={handleQuickFill}
+            disabled={isLoading}
+            className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shrink-0 transition-colors"
+          >
+            Điền nhanh
+          </button>
         </div>
       )}
 
       {/* OTP Input */}
       <div className="space-y-4">
-        <div className="flex justify-center space-x-3">
+        <div className="flex justify-center space-x-2.5 sm:space-x-3" onPaste={handlePaste}>
           {[0, 1, 2, 3, 4, 5].map((index) => (
             <input
               key={index}
-              ref={(el) => (inputRefs.current[index] = el)}
+              ref={(el) => {
+                inputRefs.current[index] = el;
+              }}
+              data-testid={`twofa-otp-input-${index}`}
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={1}
-              value={otpCode[index] || ''}
+              value={digits[index]}
               onChange={(e) => handleInputChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
-              className="w-12 h-12 text-center text-lg font-semibold border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-700 text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-11 h-12 sm:w-12 text-center text-lg font-semibold border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-700 text-secondary-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               disabled={isLoading}
             />
           ))}
@@ -144,6 +187,8 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
 
         {/* Verify Button */}
         <button
+          type="button"
+          data-testid="twofa-verify-btn"
           onClick={() => handleVerify()}
           disabled={otpCode.length !== 6 || isLoading}
           className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -165,6 +210,7 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
           Không nhận được mã?{' '}
           {canResend ? (
             <button
+              type="button"
               onClick={handleResend}
               className="font-medium text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300"
             >
@@ -177,9 +223,9 @@ const TwoFactorStep: React.FC<TwoFactorStepProps> = ({
           )}
         </p>
 
-        {/* Back to Login */}
         {onBack && (
           <button
+            type="button"
             onClick={onBack}
             className="text-sm text-secondary-500 dark:text-secondary-400 hover:text-secondary-700 dark:hover:text-secondary-300"
           >

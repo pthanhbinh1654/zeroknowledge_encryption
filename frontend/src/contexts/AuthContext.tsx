@@ -12,6 +12,7 @@ interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  isInitialized: boolean;
   error: string | null;
   // Thêm states cho 2FA và email verification
   requiresOTP: boolean;
@@ -63,6 +64,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user: null,
     isAuthenticated: false,
     isLoading: true,
+    isInitialized: false,
     error: null,
     requiresOTP: false,
     requiresEmailVerification: false,
@@ -90,6 +92,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       user: null,
       isAuthenticated: false,
       isLoading: false,
+      isInitialized: true,
       error: null,
       requiresOTP: false,
       requiresEmailVerification: false,
@@ -106,6 +109,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           user,
           isAuthenticated: true,
           isLoading: false,
+          isInitialized: true,
           error: null,
           requiresOTP: false,
           requiresEmailVerification: false,
@@ -357,7 +361,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           ...prev,
           user: cachedUser,
           isAuthenticated: true,
-          isLoading: false
+          isLoading: false,
+          isInitialized: true
         }));
         
         // Try to refresh profile in background, but don't fail if it doesn't work
@@ -380,6 +385,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             user,
             isAuthenticated: true,
             isLoading: false,
+            isInitialized: true,
             error: null,
             requiresOTP: false,
             requiresEmailVerification: false,
@@ -398,7 +404,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (error.response?.status === 401 || error.response?.status === 403) {
         clearAuthenticatedUser();
       } else {
-        setLoading(false);
+        setAuthState(prev => ({ ...prev, isLoading: false, isInitialized: true }));
       }
     }
   }, [setLoading, clearAuthenticatedUser]);

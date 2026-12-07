@@ -32,10 +32,11 @@ const PublicRoute: React.FC<PublicRouteProps> = ({
   redirectTo = '/dashboard' 
 }) => {
   const location = useLocation();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isInitialized } = useAuth();
 
-  // Nếu đang loading authentication state, hiển thị loading
-  if (isLoading) {
+  // Chỉ hiển thị spinner lúc khởi động app kiểm tra phiên lần đầu —
+  // tuyệt đối KHÔNG unmount LoginPage/RegisterPage trong lúc đang submit form (tránh mất state 2FA!)
+  if (!isInitialized) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-secondary-50 dark:bg-secondary-900">
         <LoadingSpinner size="large" />
