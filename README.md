@@ -43,7 +43,7 @@ Instead of making people copy Base64 public keys or choose cipher modes, **ZK-PQ
 **Honest limitations:**
 - Originated as an academic research project and has **not** undergone an independent third-party cryptographic audit.
 - Enforced client-side limits for browser stability: `100 MB` for Vault / Send Secret / Dropzone uploads, `50 MB` (`≤ 25 MB` recommended) for standalone `.locked.html`, and `500 MB` for local `.zkenc` encryption (Web Worker + File System Access API streaming for multi-GB files is on the roadmap).
-- Outbound notification/OTP emails require configuring `SMTP_HOST` / `SMTP_USER` on your self-hosted server (disabled by default locally; dev OTP quick-fill is shown automatically when SMTP is unconfigured).
+- Outbound notification/OTP emails require configuring `SMTP_SERVER` / `SMTP_USERNAME` on your self-hosted server (disabled by default locally; dev OTP quick-fill is shown automatically when SMTP is unconfigured).
 
 ---
 

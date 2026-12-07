@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 
 export type Language = 'en' | 'vi';
 
@@ -24,17 +24,20 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return 'en';
   });
 
-  const setLang = (next: Language) => {
+  const setLang = useCallback((next: Language) => {
     setLangState(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {
-      // Ignore
+      // Ignore storage errors
     }
-  };
+  }, []);
 
-  const toggleLang = () => setLang(lang === 'en' ? 'vi' : 'en');
-  const t = (en: string, vi: string) => (lang === 'en' ? en : vi);
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'en' ? 'vi' : 'en');
+  }, [lang, setLang]);
+
+  const t = useCallback((en: string, vi: string) => (lang === 'en' ? en : vi), [lang]);
 
   return (
     <LanguageContext.Provider value={{ lang, setLang, toggleLang, t }}>

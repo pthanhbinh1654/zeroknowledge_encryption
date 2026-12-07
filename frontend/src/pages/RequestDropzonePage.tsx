@@ -37,8 +37,17 @@ const STORAGE_KEY = 'zk_handoff_dropzones_v1';
 
 function loadSavedDropzones(): SavedRequestDropzone[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SavedRequestDropzone[]) : [];
+    // Store ML-KEM-1024 private keys in sessionStorage only (auto-wiped when browser closes)
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as SavedRequestDropzone[];
+    // Cleanly migrate and wipe any legacy localStorage copy
+    const legacy = localStorage.getItem(STORAGE_KEY);
+    if (legacy) {
+      sessionStorage.setItem(STORAGE_KEY, legacy);
+      localStorage.removeItem(STORAGE_KEY);
+      return JSON.parse(legacy) as SavedRequestDropzone[];
+    }
+    return [];
   } catch {
     return [];
   }
@@ -63,7 +72,8 @@ const RequestDropzonePage: React.FC = () => {
   const saveDropzones = (next: SavedRequestDropzone[]) => {
     setDropzones(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore quota errors
     }

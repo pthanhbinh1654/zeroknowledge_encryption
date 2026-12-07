@@ -203,7 +203,11 @@ class UserService:
             if user_update.username is not None:
                 update_data["username"] = user_update.username
             if user_update.email is not None:
-                update_data["email"] = str(user_update.email)
+                normalized_email = str(user_update.email).strip().lower()
+                existing_owner = self.collection.find_one({"email": normalized_email})
+                if existing_owner and str(existing_owner.get("_id")) != str(object_id):
+                    raise ValueError("Email already in use")
+                update_data["email"] = normalized_email
             if user_update.full_name is not None:
                 update_data["full_name"] = user_update.full_name
             if user_update.twofa_enabled is not None:

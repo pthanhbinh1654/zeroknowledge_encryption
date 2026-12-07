@@ -362,7 +362,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     // Notifications tab: Toggle first switch and verify honest SMTP notice is visible (BUG-018/019)
     await page.getByTestId('settings-tab-notifications').click();
-    await expect(page.locator('body')).toContainText(/SMTP_HOST/i);
+    await expect(page.locator('body')).toContainText(/SMTP_SERVER/i);
     const firstNotifToggle = page.getByTestId('notif-toggle-email_enabled');
     const classBefore = (await firstNotifToggle.getAttribute('class')) || '';
     await firstNotifToggle.click();

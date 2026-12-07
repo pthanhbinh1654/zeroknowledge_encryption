@@ -171,17 +171,31 @@ class _DeleteResult:
 
 class _SQLiteCursor:
     def __init__(self, docs: List[Dict[str, Any]]):
-        self._docs = docs
+        self._docs = list(docs)
+        self._sort_specs: List[Tuple[str, int]] = []
+        self._skip_count: int = 0
+        self._limit_count: Optional[int] = None
 
     def sort(self, key_or_list: Any, direction: int = 1) -> "_SQLiteCursor":
         if isinstance(key_or_list, str):
-            pairs = [(key_or_list, direction)]
+            self._sort_specs = [(key_or_list, direction)]
         else:
-            pairs = list(key_or_list)
+            self._sort_specs = list(key_or_list)
+        return self
 
-        for field, order in reversed(pairs):
+    def skip(self, count: int) -> "_SQLiteCursor":
+        self._skip_count = max(0, count)
+        return self
+
+    def limit(self, count: int) -> "_SQLiteCursor":
+        self._limit_count = count if count > 0 else None
+        return self
+
+    def _materialize(self) -> List[Dict[str, Any]]:
+        result = list(self._docs)
+        for field, order in reversed(self._sort_specs):
             reverse = order < 0
-            self._docs.sort(
+            result.sort(
                 key=lambda d: (
                     _get_nested(d, field)[1] is None,
                     str(_get_nested(d, field)[1])
@@ -192,22 +206,17 @@ class _SQLiteCursor:
                 ),
                 reverse=reverse,
             )
-        return self
-
-    def skip(self, count: int) -> "_SQLiteCursor":
-        self._docs = self._docs[max(0, count) :]
-        return self
-
-    def limit(self, count: int) -> "_SQLiteCursor":
-        if count > 0:
-            self._docs = self._docs[:count]
-        return self
+        if self._skip_count:
+            result = result[self._skip_count :]
+        if self._limit_count is not None:
+            result = result[: self._limit_count]
+        return result
 
     def __iter__(self):
-        return iter(self._docs)
+        return iter(self._materialize())
 
     def __len__(self) -> int:
-        return len(self._docs)
+        return len(self._materialize())
 
 
 class SQLiteCollection:
@@ -348,6 +357,20 @@ class SQLiteCollection:
         ids = [str(doc["_id"]) for doc in self._load_all() if _matches_filter(doc, query)]
         return _DeleteResult(self._delete_ids(ids))
 
+    def distinct(self, key: str, query: Optional[Dict[str, Any]] = None) -> List[Any]:
+        seen: List[Any] = []
+        for doc in self._load_all():
+            if query and not _matches_filter(doc, query):
+                continue
+            found, val = _get_nested(doc, key)
+            if not found:
+                continue
+            values = val if isinstance(val, list) else [val]
+            for item in values:
+                if item not in seen:
+                    seen.append(item)
+        return seen
+
     def aggregate(self, pipeline: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         docs = self._load_all()
         for stage in pipeline:
@@ -356,18 +379,32 @@ class SQLiteCollection:
             elif "$group" in stage:
                 spec = stage["$group"]
                 group_key_expr = spec.get("_id")
-                groups: Dict[Any, List[Dict[str, Any]]] = {}
+                groups: Dict[Any, Tuple[Any, List[Dict[str, Any]]]] = {}
                 for doc in docs:
                     if group_key_expr is None:
-                        gkey = None
+                        raw_key: Any = None
+                        hash_key: Any = None
                     elif isinstance(group_key_expr, str) and group_key_expr.startswith("$"):
-                        _, gkey = _get_nested(doc, group_key_expr[1:])
+                        _, raw_key = _get_nested(doc, group_key_expr[1:])
+                        hash_key = json.dumps(raw_key, sort_keys=True, default=str) if isinstance(raw_key, (dict, list)) else raw_key
+                    elif isinstance(group_key_expr, dict):
+                        resolved = {}
+                        for k, v in group_key_expr.items():
+                            if isinstance(v, str) and v.startswith("$"):
+                                _, resolved[k] = _get_nested(doc, v[1:])
+                            else:
+                                resolved[k] = v
+                        raw_key = resolved
+                        hash_key = json.dumps(resolved, sort_keys=True, default=str)
                     else:
-                        gkey = group_key_expr
-                    groups.setdefault(gkey, []).append(doc)
+                        raw_key = group_key_expr
+                        hash_key = group_key_expr
+                    if hash_key not in groups:
+                        groups[hash_key] = (raw_key, [])
+                    groups[hash_key][1].append(doc)
 
                 results: List[Dict[str, Any]] = []
-                for gkey, items in groups.items():
+                for _, (gkey, items) in groups.items():
                     row: Dict[str, Any] = {"_id": gkey}
                     for field, agg in spec.items():
                         if field == "_id":

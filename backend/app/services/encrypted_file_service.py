@@ -195,10 +195,25 @@ class EncryptedFileService:
             # Đọc dữ liệu đã mã hóa từ client
             encrypted_data = file_data.read()
             
-            # Tạo file ID
+            # Tạo file ID & tên object an toàn (không nhúng tên file gốc vào đường dẫn storage)
             file_id = str(ObjectId())
-            encrypted_filename = f"{file_id}_{filename}.enc"
-            
+            encrypted_filename = f"{file_id}.enc"
+
+            # Lấy email hiện tại của user để lưu cố định chủ sở hữu bucket (đổi email không làm mất file!)
+            user = user_service.get_user_by_id(user_id)
+            bucket_owner = (user.get("email") if user else None) or f"uid-{user_id}"
+
+            # Tải bản mã lên storage TRƯỚC khi ghi DB để tránh bản ghi mồ côi khi lỗi ổ đĩa/MinIO
+            import io
+            file_stream = io.BytesIO(encrypted_data)
+            file_stream.seek(0)
+
+            if not minio_client.upload_file(encrypted_filename, file_stream, len(encrypted_data), bucket_owner):
+                return FileOperationResult(
+                    success=False,
+                    message="Failed to upload encrypted file to storage"
+                )
+
             # Tạo metadata
             metadata = EncryptedFileMetadata(
                 file_id=file_id,
@@ -222,25 +237,10 @@ class EncryptedFileService:
                 description=request.description,
                 tags=request.tags or []
             )
-            
-            # Lưu metadata vào database
-            self.db.encrypted_files.insert_one(metadata.model_dump())
 
-            # Lấy email của user để tạo bucket riêng
-            user = user_service.get_user_by_id(user_id)
-            user_email = user.get("email") if user else None
-
-            # Tạo lại stream cho MinIO upload
-            import io
-            file_stream = io.BytesIO(encrypted_data)
-            file_stream.seek(0)
-
-            # Lưu encrypted data vào MinIO với bucket riêng cho user
-            if not minio_client.upload_file(encrypted_filename, file_stream, len(encrypted_data), user_email):
-                return FileOperationResult(
-                    success=False,
-                    message="Failed to upload encrypted file to storage"
-                )
+            doc = metadata.model_dump()
+            doc["storage_bucket_owner"] = bucket_owner
+            self.db.encrypted_files.insert_one(doc)
             
             # Log zero-knowledge operation
             zk_metadata = crypto_service.get_zero_knowledge_metadata(
@@ -304,14 +304,18 @@ class EncryptedFileService:
                 }
             )
             
-            # Lấy email user để xác định đúng MinIO bucket
+            # Ưu tiên bucket owner cố định đã lưu cùng file (không bị mất file nếu user đổi email)
             user = user_service.get_user_by_id(user_id)
-            user_email = user.get("email") if user else None
+            current_email = user.get("email") if user else None
+            bucket_owner = file_metadata.get("storage_bucket_owner") or current_email
 
-            # Lấy encrypted data từ MinIO (hoặc fallback từ MongoDB nếu được persist trực tiếp)
             encrypted_data = minio_client.download_file(
-                file_metadata["encrypted_name"], user_email
+                file_metadata["encrypted_name"], bucket_owner
             )
+            if encrypted_data is None and current_email and current_email != bucket_owner:
+                encrypted_data = minio_client.download_file(
+                    file_metadata["encrypted_name"], current_email
+                )
             if encrypted_data is None and file_metadata.get("encrypted_data"):
                 import base64
                 encrypted_data = base64.b64decode(file_metadata["encrypted_data"])
@@ -496,11 +500,12 @@ class EncryptedFileService:
                     message="File not found or access denied"
                 )
             
-            # Secure delete nếu được yêu cầu (xóa đúng trên bucket của user)
+            # Secure delete nếu được yêu cầu (xóa đúng trên bucket chủ sở hữu của file)
             if secure_delete and file_metadata.get("encrypted_name"):
                 user = user_service.get_user_by_id(user_id)
-                user_email = user.get("email") if user else None
-                minio_client.delete_file(file_metadata["encrypted_name"], user_email)
+                current_email = user.get("email") if user else None
+                bucket_owner = file_metadata.get("storage_bucket_owner") or current_email
+                minio_client.delete_file(file_metadata["encrypted_name"], bucket_owner)
             
             # Xóa metadata
             self.db.encrypted_files.delete_one({"file_id": file_id})

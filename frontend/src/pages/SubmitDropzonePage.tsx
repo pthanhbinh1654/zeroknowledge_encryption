@@ -96,6 +96,9 @@ const SubmitDropzonePage: React.FC = () => {
       formData.append('sender_note', senderNote.trim());
 
       await apiClient.post(`/handoff/requests/${requestId}/submit`, formData);
+      setMeta((prev) =>
+        prev ? { ...prev, remaining_slots: Math.max(0, prev.remaining_slots - 1) } : prev
+      );
       setSubmittedOk(true);
       setFile(null);
       setSenderNote('');
@@ -152,13 +155,15 @@ const SubmitDropzonePage: React.FC = () => {
               'Tệp của bạn đã được mã hóa ngay trên trình duyệt trước khi gửi. Chỉ người tạo link mới mở được.'
             )}
           </p>
-          <button
-            type="button"
-            onClick={() => setSubmittedOk(false)}
-            className="mt-2 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
-          >
-            {t('Send another file', 'Gửi thêm tệp khác')}
-          </button>
+          {meta.remaining_slots > 0 && (
+            <button
+              type="button"
+              onClick={() => setSubmittedOk(false)}
+              className="mt-2 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+            >
+              {t('Send another file', 'Gửi thêm tệp khác')}
+            </button>
+          )}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -213,7 +218,7 @@ const SubmitDropzonePage: React.FC = () => {
           <button
             type="submit"
             data-testid="dropzone-submit-btn"
-            disabled={!file || isSubmitting}
+            disabled={!file || isSubmitting || meta.remaining_slots <= 0}
             className="w-full py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2"
           >
             <CloudArrowUpIcon className="h-4 w-4" />

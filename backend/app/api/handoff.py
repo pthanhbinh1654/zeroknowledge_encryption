@@ -21,6 +21,7 @@ import io
 import json
 import logging
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -46,6 +47,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 HANDOFF_BUCKET = "zk-handoff"
+_handoff_lock = threading.Lock()
 
 
 def _utc_now() -> datetime:
@@ -81,10 +83,10 @@ async def create_drop(
         )
 
     raw_bytes = await file.read()
-    if not raw_bytes:
+    if raw_bytes is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Encrypted payload cannot be empty",
+            detail="Encrypted payload cannot be missing",
         )
     if settings.MAX_FILE_SIZE and len(raw_bytes) > settings.MAX_FILE_SIZE:
         raise HTTPException(
@@ -217,24 +219,24 @@ async def get_drop_metadata(drop_id: str):
 
 @router.post("/drops/{drop_id}/claim")
 async def claim_drop(drop_id: str):
-    """Stream ciphertext to recipient and burn the drop immediately if limit reached."""
-    doc = _load_active_drop(drop_id)
-    payload = minio_client.download_file(doc["object_name"], user_email=HANDOFF_BUCKET)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE,
-            detail="Encrypted payload is no longer available",
+    """Stream ciphertext to recipient and burn the drop atomically (prevents TOCTOU race)."""
+    with _handoff_lock:
+        doc = _load_active_drop(drop_id)
+        remaining = max(0, int(doc.get("downloads_remaining", 1)) - 1)
+        burned = remaining == 0
+        db = get_database()
+        db.handoff_drops.update_one(
+            {"drop_id": drop_id},
+            {"$set": {"downloads_remaining": remaining, "burned": burned}},
         )
-
-    db = get_database()
-    remaining = max(0, int(doc.get("downloads_remaining", 1)) - 1)
-    burned = remaining == 0
-    db.handoff_drops.update_one(
-        {"drop_id": drop_id},
-        {"$set": {"downloads_remaining": remaining, "burned": burned}},
-    )
-    if burned:
-        minio_client.delete_file(doc["object_name"], user_email=HANDOFF_BUCKET)
+        payload = minio_client.download_file(doc["object_name"], user_email=HANDOFF_BUCKET)
+        if payload is None:
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Encrypted payload is no longer available",
+            )
+        if burned:
+            minio_client.delete_file(doc["object_name"], user_email=HANDOFF_BUCKET)
 
     return StreamingResponse(
         io.BytesIO(payload),
@@ -376,10 +378,10 @@ async def submit_to_receive_request(
         )
 
     raw_bytes = await file.read()
-    if not raw_bytes:
+    if raw_bytes is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Encrypted payload cannot be empty",
+            detail="Encrypted payload cannot be missing",
         )
     if settings.MAX_FILE_SIZE and len(raw_bytes) > settings.MAX_FILE_SIZE:
         raise HTTPException(
@@ -389,37 +391,46 @@ async def submit_to_receive_request(
 
     submission_id = secrets.token_urlsafe(10)
     object_name = f"requests/{request_id}/{submission_id}.bin"
-    stored = minio_client.upload_file(
-        object_name,
-        io.BytesIO(raw_bytes),
-        len(raw_bytes),
-        user_email=HANDOFF_BUCKET,
-    )
-    if not stored:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to store encrypted submission",
-        )
 
-    now = _utc_now()
-    db = get_database()
-    db.handoff_submissions.insert_one(
-        {
-            "submission_id": submission_id,
-            "request_id": request_id,
-            "object_name": object_name,
-            "filename": str(metadata.get("filename") or file.filename or "document.bin")[:255],
-            "original_size": int(metadata.get("originalSize", len(raw_bytes))),
-            "encrypted_size": len(raw_bytes),
-            "sender_note": sender_note.strip()[:300],
-            "metadata": metadata,
-            "received_at": now,
-        }
-    )
-    db.handoff_requests.update_one(
-        {"request_id": request_id},
-        {"$inc": {"received_count": 1}},
-    )
+    # Atomically reserve a submission slot before writing blob to prevent TOCTOU bypass of max_files
+    with _handoff_lock:
+        doc = _load_request_doc(request_id)
+        if int(doc.get("received_count", 0)) >= int(doc.get("max_files", 5)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This receive link has reached its maximum number of submissions",
+            )
+        stored = minio_client.upload_file(
+            object_name,
+            io.BytesIO(raw_bytes),
+            len(raw_bytes),
+            user_email=HANDOFF_BUCKET,
+        )
+        if not stored:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to store encrypted submission",
+            )
+
+        now = _utc_now()
+        db = get_database()
+        db.handoff_submissions.insert_one(
+            {
+                "submission_id": submission_id,
+                "request_id": request_id,
+                "object_name": object_name,
+                "filename": str(metadata.get("filename") or file.filename or "document.bin")[:255],
+                "original_size": int(metadata.get("originalSize", len(raw_bytes))),
+                "encrypted_size": len(raw_bytes),
+                "sender_note": sender_note.strip()[:300],
+                "metadata": metadata,
+                "received_at": now,
+            }
+        )
+        db.handoff_requests.update_one(
+            {"request_id": request_id},
+            {"$inc": {"received_count": 1}},
+        )
 
     return {
         "success": True,

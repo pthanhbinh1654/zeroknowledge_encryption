@@ -10,6 +10,7 @@ import { toast } from 'react-hot-toast';
 import JSZip from 'jszip';
 
 import SessionFileManager from '../../utils/sessionFileManager';
+import { apiClient } from '../../lib/api';
 
 interface OfflinePackage {
   version: string;
@@ -146,21 +147,41 @@ const OfflineExportManager: React.FC<OfflineExportManagerProps> = ({
         updateProgress('downloading', progressPercent, 'Đang tải file...', file.filename);
 
         try {
-          const fileData = await SessionFileManager.getFile(file.id);
-          if (!fileData) continue;
+          let encryptedBytes: ArrayBuffer | Uint8Array | null = null;
+          let fileMeta: unknown = null;
+
+          const cached = await SessionFileManager.getFile(file.id);
+          if (cached && cached.encryptedData && cached.encryptedData.byteLength > 0) {
+            encryptedBytes = cached.encryptedData;
+            fileMeta = cached.metadata;
+          } else {
+            const response = await apiClient.get<ArrayBuffer>(
+              `/encrypted/download/${encodeURIComponent(file.id)}`,
+              { responseType: 'arraybuffer' }
+            );
+            encryptedBytes = new Uint8Array(response.data);
+            const rawHeader = response.headers?.['x-file-metadata'];
+            fileMeta = typeof rawHeader === 'string' ? JSON.parse(rawHeader) : {};
+          }
+
+          if (!encryptedBytes || encryptedBytes.byteLength === 0) continue;
 
           offlinePackage.files.push({
             id: file.id,
             filename: file.filename,
             size: file.size,
             algorithm: file.algorithm,
-            metadata: fileData.metadata,
-            encrypted_data: arrayBufferToBase64(fileData.encryptedData),
+            metadata: fileMeta,
+            encrypted_data: arrayBufferToBase64(encryptedBytes),
           });
         } catch (error) {
           console.error(`Failed to download file ${file.filename}:`, error);
           toast.error(`Lỗi khi tải file: ${file.filename}`);
         }
+      }
+
+      if (offlinePackage.files.length === 0) {
+        throw new Error('Không thể tải dữ liệu mã hóa của tệp nào để đóng gói');
       }
 
       updateProgress('packaging', 80, 'Đang đóng gói file...', 'Tạo package offline');

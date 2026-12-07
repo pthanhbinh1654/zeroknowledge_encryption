@@ -101,20 +101,21 @@ export class UserService {
     return this.tryApiCall(
       async () => {
         const response = await ApiClient.get<any>('/user/stats');
+        const fileStats = response?.file_stats || {};
         return {
-          total_files: response.total_files || 0,
-          total_size: response.total_size || 0,
-          last_activity: response.last_activity || new Date().toISOString(),
-          encryption_count: response.encryption_count || 0,
-          decryption_count: response.decryption_count || 0
+          total_files: Number(fileStats.total_files ?? response?.total_files ?? 0),
+          total_size: Number(fileStats.total_size ?? response?.total_size ?? 0),
+          last_activity: response?.last_activity || new Date().toISOString(),
+          encryption_count: Number(response?.encryption_count ?? 0),
+          decryption_count: Number(response?.decryption_count ?? 0)
         };
       },
       async () => ({
-        total_files: 12,
-        total_size: 1024 * 1024 * 50, // 50MB
+        total_files: 0,
+        total_size: 0,
         last_activity: new Date().toISOString(),
-        encryption_count: 8,
-        decryption_count: 4
+        encryption_count: 0,
+        decryption_count: 0
       }),
       'GET /user/stats'
     );

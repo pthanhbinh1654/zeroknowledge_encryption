@@ -104,8 +104,9 @@ async def update_user_info(
         raise
     except ValueError as ve:
         logger.error(f"Value error updating user info: {ve}")
+        is_conflict = "already in use" in str(ve).lower()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT if is_conflict else status.HTTP_400_BAD_REQUEST,
             detail=f"Lỗi dữ liệu: {str(ve)}"
         )
     except Exception as e:

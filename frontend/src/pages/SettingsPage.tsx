@@ -110,7 +110,9 @@ const SettingsPage: React.FC = () => {
     };
 
     loadUserData();
-  }, [lang, t]);
+    // Load once on mount so toggling EN/VI never wipes unsaved form edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -502,8 +504,8 @@ const SettingsPage: React.FC = () => {
                   </div>
                   <p className="text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
                     {t(
-                      'Your toggles are saved immediately to your account. Actual outbound emails are only dispatched when the self-hosted backend has SMTP_HOST and SMTP_USER configured (off by default in local/dev setups).',
-                      'Các tùy chọn này được lưu ngay vào tài khoản của bạn. Tuy nhiên, email thực tế CHỈ được gửi đi khi server self-hosted đã cấu hình SMTP_HOST & SMTP_USER trong file .env (mặc định tắt ở môi trường cục bộ/dev).'
+                      'Your toggles are saved immediately to your account. Actual outbound emails are only dispatched when the self-hosted backend has SMTP_SERVER and SMTP_USERNAME configured (off by default in local/dev setups).',
+                      'Các tùy chọn này được lưu ngay vào tài khoản của bạn. Tuy nhiên, email thực tế CHỈ được gửi đi khi server self-hosted đã cấu hình SMTP_SERVER & SMTP_USERNAME trong file .env (mặc định tắt ở môi trường cục bộ/dev).'
                     )}
                   </p>
                   <p className="text-amber-900/80 dark:text-amber-300/80 leading-relaxed pt-1.5 border-t border-amber-200/70 dark:border-amber-800/50">

@@ -62,11 +62,8 @@ const OpenDropPage: React.FC = () => {
         if (active) {
           setLoadError(
             err?.response?.status === 410
-              ? t(
-                  'This secret link has expired or already self-destructed.',
-                  'Đường link bí mật này đã hết hạn hoặc tự hủy sau lượt mở trước.'
-                )
-              : t('Secret link not found or already destroyed.', 'Không tìm thấy link bí mật hoặc đã bị hủy.')
+              ? 'This secret link has expired or already self-destructed. / Đường link bí mật này đã hết hạn hoặc tự hủy.'
+              : 'Secret link not found or already destroyed. / Không tìm thấy link bí mật hoặc đã bị hủy.'
           );
         }
       }
@@ -75,7 +72,7 @@ const OpenDropPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [dropId, t]);
+  }, [dropId]);
 
   const triggerDownload = (bytes: Uint8Array, filename: string, mime: string) => {
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });

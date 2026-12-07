@@ -330,13 +330,29 @@ async def export_security_data_csv(
         if target_user_id:
             filter_query["user_id"] = target_user_id
         
-        # Get data based on type
+        # Get data based on type (never export sensitive secrets, OTP codes, or token hashes)
         if data_type == "events":
             data = list(db.security_logs.find(filter_query, {"_id": 0}))
         elif data_type == "otp":
-            data = list(db.otp_codes.find(filter_query, {"_id": 0}))
+            raw_otps = list(db.otp_codes.find(filter_query, {"_id": 0}))
+            data = [
+                {
+                    k: v
+                    for k, v in item.items()
+                    if k not in {"otp_code", "code", "secret"}
+                }
+                for item in raw_otps
+            ]
         elif data_type == "sessions":
-            data = list(db.sessions.find(filter_query, {"_id": 0}))
+            raw_sessions = list(db.sessions.find(filter_query, {"_id": 0}))
+            data = [
+                {
+                    k: v
+                    for k, v in item.items()
+                    if k not in {"session_id", "access_token_hash", "refresh_token_hash"}
+                }
+                for item in raw_sessions
+            ]
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

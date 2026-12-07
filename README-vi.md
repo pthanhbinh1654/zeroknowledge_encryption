@@ -38,7 +38,7 @@ Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thu
 **Hạn chế hiện tại:**
 - Khởi nguồn từ dự án nghiên cứu học thuật và **chưa qua kiểm toán mật mã độc lập** bởi bên thứ ba.
 - Giới hạn dung lượng phía trình duyệt để đảm bảo ổn định RAM: `100 MB` cho Vault / Gửi Mật / Hộp thư nhận, `50 MB` (khuyến nghị `≤ 25 MB`) cho `.locked.html`, và `500 MB` cho mã hóa `.zkenc` cục bộ (streaming multi-GB qua Web Worker + File System Access API nằm trong lộ trình tiếp theo).
-- Email thông báo/OTP thực tế chỉ gửi khi server self-hosted cấu hình `SMTP_HOST` / `SMTP_USER` (mặc định tắt ở môi trường cục bộ và hiển thị mã OTP điền nhanh khi test).
+- Email thông báo/OTP thực tế chỉ gửi khi server self-hosted cấu hình `SMTP_SERVER` / `SMTP_USERNAME` (mặc định tắt ở môi trường cục bộ và hiển thị mã OTP điền nhanh khi test).
 
 ---
 

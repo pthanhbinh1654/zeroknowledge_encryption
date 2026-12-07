@@ -508,18 +508,27 @@ def get_password_hash(password: str) -> str:
     return security_service.hash_password(password)
 
 
+def _resolve_client_ip(request: Request) -> str:
+    """Resolve client IP without trusting attacker-spoofed leftmost X-Forwarded-For."""
+    direct_ip = request.client.host if request.client else "unknown"
+    is_trusted_proxy = (
+        direct_ip in {"127.0.0.1", "::1"}
+        or direct_ip.startswith(("10.", "192.168.", "172.16.", "172.17.", "172.18.", "172.19.", "172.2", "172.30.", "172.31."))
+    )
+    if is_trusted_proxy:
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip and real_ip.strip():
+            return real_ip.strip()
+    return direct_ip
+
+
 def require_rate_limit(action: str):
     """FastAPI dependency enforcing DB-backed rate limits per client IP."""
 
     async def _dependency(request: Request) -> None:
         if not settings.RATE_LIMIT_ENABLED:
             return
-        forwarded = request.headers.get("x-forwarded-for")
-        identifier = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (request.client.host if request.client else "unknown")
-        )
+        identifier = _resolve_client_ip(request)
         if not security_service.check_rate_limit(identifier, action):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -586,6 +595,23 @@ async def get_current_user(
             detail="Could not validate credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Nếu JWT gắn session_id thì xác minh phiên chưa bị thu hồi (logout / đổi mật khẩu)
+    session_id = payload.get("session_id")
+    if session_id:
+        try:
+            db = get_database()
+            session_doc = db.sessions.find_one({"session_id": session_id})
+            if session_doc is not None and session_doc.get("status") != "active":
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Session has been revoked",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning(f"Session verification skipped due to DB error: {exc}")
 
     return payload
 
