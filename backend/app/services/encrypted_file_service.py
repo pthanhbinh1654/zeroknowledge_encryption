@@ -645,17 +645,27 @@ class EncryptedFileService:
                 if hasattr(enc_algo, "value"):
                     enc_algo = enc_algo.value  # type: ignore[attr-defined]
                 uploaded_at = f.get("uploaded_at") or f.get("created_at")
+                uploaded_iso = (
+                    uploaded_at.isoformat()
+                    if hasattr(uploaded_at, "isoformat")
+                    else (str(uploaded_at) if uploaded_at else None)
+                )
                 recent_files.append({
                     "id": f.get("file_id"),
-                    "filename": f.get("original_name"),
+                    "filename": f.get("original_name") or f.get("filename") or "Encrypted File",
                     "size": int(f.get("file_size", 0)),
-                    "algorithm": enc_algo,
-                    "uploaded_at": uploaded_at.isoformat() if uploaded_at else None,
+                    "algorithm": str(enc_algo or "AES-256-GCM"),
+                    "uploaded_at": uploaded_iso,
                 })
+
+            algorithms_used = {
+                item["algorithm"]: item["count"] for item in algorithm_stats
+            }
 
             return {
                 "total_files": int(total_files),
                 "total_size": total_size,
+                "algorithms_used": algorithms_used,
                 "algorithm_distribution": algorithm_stats,
                 "recent_files": recent_files,
             }

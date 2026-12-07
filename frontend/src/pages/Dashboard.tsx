@@ -181,7 +181,7 @@ const Dashboard: React.FC = () => {
                 <DocumentIcon className="h-4 w-4 text-primary-600" />
                 <span>{t('Vault Files', 'Tổng tệp Vault')}</span>
               </div>
-              <div className="text-2xl font-bold mt-2">{stats.totalFiles}</div>
+              <div data-testid="dashboard-kpi-files" className="text-2xl font-bold mt-2">{stats.totalFiles}</div>
             </div>
 
             <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-4 shadow-sm">
@@ -197,7 +197,7 @@ const Dashboard: React.FC = () => {
                 <CpuChipIcon className="h-4 w-4 text-amber-600" />
                 <span>{t('Ciphers Used', 'Thuật toán đã dùng')}</span>
               </div>
-              <div className="text-2xl font-bold mt-2">{algoEntries.length}</div>
+              <div data-testid="dashboard-kpi-algos" className="text-2xl font-bold mt-2">{algoEntries.length}</div>
             </div>
 
             <div className="rounded-xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-4 shadow-sm">
@@ -212,7 +212,8 @@ const Dashboard: React.FC = () => {
                   </span>
                 ) : (
                   <Link
-                    to="/settings"
+                    to="/settings?tab=security"
+                    data-testid="dashboard-enable-2fa-link"
                     className="text-amber-600 dark:text-amber-400 hover:underline"
                   >
                     {t('Off · Enable in Settings →', 'Chưa bật · Bật ngay →')}

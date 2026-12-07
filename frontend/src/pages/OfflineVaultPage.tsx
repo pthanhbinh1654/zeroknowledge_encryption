@@ -18,6 +18,9 @@ import {
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
 
+const MAX_OFFLINE_HTML_BYTES = 50 * 1024 * 1024; // 50 MB hard cap (Base64 HTML ~67 MB)
+const RECOMMENDED_OFFLINE_BYTES = 25 * 1024 * 1024; // 25 MB recommended
+
 const OfflineVaultPage: React.FC = () => {
   const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -53,6 +56,16 @@ const OfflineVaultPage: React.FC = () => {
     e.preventDefault();
     if (files.length === 0) {
       toast.error(t('Select a file or folder first', 'Vui lòng chọn tệp hoặc thư mục'));
+      return;
+    }
+    const totalInputBytes = files.reduce((s, f) => s + f.size, 0);
+    if (totalInputBytes > MAX_OFFLINE_HTML_BYTES) {
+      toast.error(
+        t(
+          'Total size exceeds the 50 MB limit for standalone .locked.html files. Use Encrypt (.zkenc) for larger files up to 500 MB.',
+          'Tổng dung lượng vượt giới hạn 50 MB của tệp .locked.html tự mở. Với tệp lớn hơn (tới 500 MB), hãy dùng mục Mã hóa (.zkenc).'
+        )
+      );
       return;
     }
     if (password.length < 4) {
@@ -112,23 +125,26 @@ const OfflineVaultPage: React.FC = () => {
     }
   };
 
+  const totalSelectedBytes = files.reduce((s, f) => s + f.size, 0);
+
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight">
           {t('Portable Self-Decrypting Vault (.locked.html)', 'Đóng Gói Két Sắt 1 Tệp Tự Mở (.locked.html)')}
         </h1>
         <p className="text-sm text-secondary-600 dark:text-secondary-400">
           {t(
-            'Lock any file or folder into a single standalone .html file. Double-click it in any browser — even offline 10 years from now with zero servers or apps — to enter the password and recover your original file.',
-            'Khóa tệp hoặc cả thư mục thành 1 file .html duy nhất. Người nhận chỉ cần nhấp đúp mở bằng trình duyệt (kể cả tắt mạng, 10 năm sau web app này không còn nữa) rồi nhập mật khẩu để lấy lại tệp gốc.'
+            'Lock any file or folder into a single standalone .html file. Double-click it in any browser — even offline 10 years from now with zero servers or apps.',
+            'Khóa tệp hoặc cả thư mục thành 1 file .html duy nhất. Người nhận chỉ cần nhấp đúp mở bằng trình duyệt (kể cả tắt mạng, 10 năm sau không còn server) rồi nhập mật khẩu để lấy lại tệp gốc.'
           )}
         </p>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <form
         onSubmit={handleGenerate}
-        className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-5"
+        className="lg:col-span-8 rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-5"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-secondary-500">
@@ -188,13 +204,27 @@ const OfflineVaultPage: React.FC = () => {
           className="cursor-pointer rounded-xl border-2 border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 p-7 text-center transition-colors"
         >
           {files.length === 0 ? (
-            <p className="text-sm font-medium text-secondary-600 dark:text-secondary-400">
-              {t('Drop files here to lock into a self-decrypting .html vault', 'Kéo thả tệp vào đây để khóa thành file .html tự giải mã')}
-            </p>
+            <div>
+              <p className="text-sm font-medium text-secondary-600 dark:text-secondary-400">
+                {t('Drop files here to lock into a self-decrypting .html vault', 'Kéo thả tệp vào đây để khóa thành file .html tự giải mã')}
+              </p>
+              <p className="text-xs text-secondary-500 mt-1">
+                {t('Recommended ≤ 25 MB · Maximum 50 MB (Base64 embedded HTML)', 'Khuyến nghị ≤ 25 MB · Tối đa 50 MB (nhúng Base64 vào HTML)')}
+              </p>
+            </div>
           ) : (
-            <div className="text-sm font-semibold text-primary-600 dark:text-primary-400">
-              {files.length === 1 ? files[0].name : `${files.length} files (auto-zipped)`} ·{' '}
-              {ZeroKnowledgeEncryption.formatFileSize(files.reduce((s, f) => s + f.size, 0))}
+            <div className="space-y-1">
+              <div className="text-sm font-semibold text-primary-600 dark:text-primary-400">
+                {files.length === 1 ? files[0].name : `${files.length} files (auto-zipped)`} ·{' '}
+                {ZeroKnowledgeEncryption.formatFileSize(totalSelectedBytes)}
+              </div>
+              {totalSelectedBytes > RECOMMENDED_OFFLINE_BYTES && (
+                <div className="text-xs text-amber-600 dark:text-amber-400">
+                  {totalSelectedBytes > MAX_OFFLINE_HTML_BYTES
+                    ? t('Exceeds 50 MB limit — please use Encrypt (.zkenc) instead.', 'Vượt giới hạn 50 MB — hãy dùng mục Mã hóa (.zkenc).')
+                    : t('Large HTML file (>25 MB) may take a few seconds to open in browser.', 'Tệp lớn (>25 MB) có thể mất vài giây khi mở trình duyệt.')}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -326,6 +356,39 @@ const OfflineVaultPage: React.FC = () => {
           </div>
         )}
       </form>
+
+      <aside className="lg:col-span-4 space-y-4">
+        <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm space-y-3 text-xs text-secondary-600 dark:text-secondary-400">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-secondary-500">
+            {t('When to use .locked.html', 'Khi nào nên dùng .locked.html?')}
+          </h2>
+          <p>
+            {t(
+              'Best for sending contracts, recovery codes, or personal documents via Email/USB to someone who does not have this app installed.',
+              'Lý tưởng khi gửi hợp đồng, mã khôi phục, giấy tờ qua Email/USB cho người nhận không cài phần mềm nào.'
+            )}
+          </p>
+          <div className="pt-2 border-t border-secondary-100 dark:border-secondary-800 space-y-1.5">
+            <div className="flex justify-between">
+              <span>{t('Recommended size', 'Khuyến nghị')}</span>
+              <span className="font-mono font-semibold">≤ 25 MB</span>
+            </div>
+            <div className="flex justify-between">
+              <span>{t('Hard limit', 'Giới hạn tối đa')}</span>
+              <span className="font-mono font-semibold">50 MB</span>
+            </div>
+            <div className="flex justify-between">
+              <span>{t('Crypto inside HTML', 'Mật mã tích hợp')}</span>
+              <span className="font-mono font-semibold">PBKDF2 + AES-GCM</span>
+            </div>
+            <div className="flex justify-between">
+              <span>{t('Network policy', 'Chính sách mạng')}</span>
+              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">CSP: 0 network</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+      </div>
     </div>
   );
 };

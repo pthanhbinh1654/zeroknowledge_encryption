@@ -50,12 +50,23 @@ export class DashboardService {
     try {
       // Try to get real data from backend first
       const response = await ApiClient.get<any>('/dashboard/stats');
+      const filesData = response.data?.files || {};
+      const algorithmsMap: Record<string, number> = {
+        ...(filesData.algorithms_used || {}),
+      };
+      if (Array.isArray(filesData.algorithm_distribution)) {
+        for (const item of filesData.algorithm_distribution) {
+          if (item?.algorithm) {
+            algorithmsMap[item.algorithm] = Number(item.count || 0);
+          }
+        }
+      }
       return {
-        total_files: response.data.files?.total_files || 0,
-        total_size: response.data.files?.total_size || 0,
-        encrypted_today: response.data.files?.encrypted_today || 0,
-        encryption_algorithms_used: response.data.files?.algorithms_used || {},
-        recent_files: response.data.files?.recent_files || []
+        total_files: filesData.total_files || 0,
+        total_size: filesData.total_size || 0,
+        encrypted_today: filesData.encrypted_today || 0,
+        encryption_algorithms_used: algorithmsMap,
+        recent_files: filesData.recent_files || []
       };
     } catch (error: any) {
       // Check if it's a real network error or just no data

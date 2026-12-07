@@ -38,6 +38,8 @@ interface EncryptOutcome {
 }
 
 const CHUNK_THRESHOLD_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_LOCAL_ENCRYPT_BYTES = 500 * 1024 * 1024; // 500 MB browser RAM limit
+const MAX_VAULT_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB server Vault limit
 
 const StudioEncryptPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -134,6 +136,17 @@ const StudioEncryptPage: React.FC = () => {
       return;
     }
 
+    const totalBytes = files.reduce((s, f) => s + f.size, 0);
+    if (totalBytes > MAX_LOCAL_ENCRYPT_BYTES) {
+      toast.error(
+        t(
+          'Total input exceeds the 500 MB browser RAM limit.',
+          'Tổng dung lượng vượt giới hạn 500 MB bộ nhớ trình duyệt.'
+        )
+      );
+      return;
+    }
+
     if (protectionMode === 'password' && password.length < 4) {
       toast.error(t('Enter a password (at least 4 characters)', 'Nhập mật khẩu (tối thiểu 4 ký tự)'));
       return;
@@ -221,6 +234,15 @@ const StudioEncryptPage: React.FC = () => {
 
   const handleSaveToVault = async () => {
     if (!outcome || !isAuthenticated) return;
+    if (outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES) {
+      toast.error(
+        t(
+          'Encrypted file exceeds the 100 MB Self-Hosted Vault limit. Download the .zkenc file locally instead.',
+          'Bản mã vượt quá giới hạn 100 MB của Kho Vault. Hãy dùng nút "Tải xuống tệp .zkenc" về máy thay thế.'
+        )
+      );
+      return;
+    }
     setIsUploadingVault(true);
     try {
       const formData = new FormData();
@@ -249,8 +271,11 @@ const StudioEncryptPage: React.FC = () => {
       );
       await ApiClient.uploadFile('/encrypted/upload', formData);
       toast.success(t('Saved encrypted ciphertext to your Vault', 'Đã lưu bản mã lên Vault của bạn'));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('Vault upload failed', 'Tải lên Vault thất bại'));
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      toast.error(
+        detail || (err instanceof Error ? err.message : t('Vault upload failed', 'Tải lên Vault thất bại'))
+      );
     } finally {
       setIsUploadingVault(false);
     }
@@ -337,7 +362,10 @@ const StudioEncryptPage: React.FC = () => {
                     {t('Drop files here or click to browse', 'Kéo thả tệp vào đây hoặc nhấn để chọn')}
                   </p>
                   <p className="text-xs text-secondary-500">
-                    {t('Single file, multiple files (ZIP), or full folder hierarchy', 'Tệp đơn, nhiều tệp (ZIP), hoặc nguyên cấu trúc thư mục')}
+                    {t(
+                      'Single file, multiple files (ZIP), or folder · Local limit 500 MB · Vault upload limit 100 MB',
+                      'Tệp đơn, nhiều tệp (ZIP), hoặc thư mục · Cục bộ tối đa 500 MB · Lưu Vault tối đa 100 MB'
+                    )}
                   </p>
                 </div>
               ) : (
@@ -710,17 +738,24 @@ const StudioEncryptPage: React.FC = () => {
                   )}
 
                   {isAuthenticated && (
-                    <button
-                      type="button"
-                      disabled={isUploadingVault}
-                      onClick={handleSaveToVault}
-                      className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 text-xs font-semibold flex items-center justify-center gap-2"
-                    >
-                      <CloudArrowUpIcon className="h-4 w-4" />
-                      {isUploadingVault
-                        ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
-                        : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Self-Hosted Vault')}
-                    </button>
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        disabled={
+                          isUploadingVault ||
+                          outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES
+                        }
+                        onClick={handleSaveToVault}
+                        className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-2"
+                      >
+                        <CloudArrowUpIcon className="h-4 w-4" />
+                        {isUploadingVault
+                          ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
+                          : outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES
+                            ? t('Exceeds 100 MB Vault Limit (Download .zkenc above)', 'Vượt quá giới hạn 100 MB của Vault (Tải .zkenc ở trên)')
+                            : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Self-Hosted Vault')}
+                      </button>
+                    </div>
                   )}
                 </div>
 

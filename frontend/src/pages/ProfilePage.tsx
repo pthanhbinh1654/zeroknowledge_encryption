@@ -52,7 +52,7 @@ const ProfilePage: React.FC = () => {
   const displayName = user?.username || 'User';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="space-y-5">
         {/* Identity Card */}
         <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -124,7 +124,8 @@ const ProfilePage: React.FC = () => {
                 </span>
               ) : (
                 <Link
-                  to="/settings"
+                  to="/settings?tab=security"
+                  data-testid="profile-enable-2fa-link"
                   className="text-amber-600 dark:text-amber-400 font-semibold hover:underline"
                 >
                   {t('Disabled · Turn on →', 'Chưa bật · Bật ngay →')}

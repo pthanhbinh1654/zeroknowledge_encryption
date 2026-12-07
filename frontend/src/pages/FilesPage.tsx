@@ -21,7 +21,7 @@ import { vi } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
 import { FileService } from '../services/file.service';
 import { apiClient } from '../lib/api';
-import { ZeroKnowledgeEncryption } from '../crypto';
+import { ZeroKnowledgeEncryption, packZkenc } from '../crypto';
 import SessionFileManager, { SessionFile } from '../utils/sessionFileManager';
 import LoadingSpinner from '../components/UI/LoadingSpinner';
 
@@ -365,17 +365,51 @@ const FilesPage: React.FC = () => {
   const handleDownloadEncryptedFile = async (fileId: string) => {
     try {
       const target = files.find((f) => f.id === fileId);
-      if (target && target.encryptedData && target.encryptedData.byteLength > 0) {
-        await SessionFileManager.downloadFile(fileId);
+      if (target && target.encryptedData && target.encryptedData.byteLength > 0 && target.metadata?.iv) {
+        const container = packZkenc(target.encryptedData, target.metadata);
+        const outName = target.filename.endsWith('.zkenc')
+          ? target.filename
+          : `${target.filename}.zkenc`;
+        FileService.downloadFile(container, outName);
       } else {
         const res = await apiClient.get<ArrayBuffer>(`/encrypted/download/${fileId}`, {
           responseType: 'arraybuffer',
         });
-        const bytes = new Uint8Array(res.data);
-        const filename = `${target?.filename || 'encrypted_file'}.enc`;
-        FileService.downloadFile(bytes, filename);
+        const ciphertext = new Uint8Array(res.data);
+        const rawMetaHeader = res.headers?.['x-file-metadata'];
+        const baseName = target?.filename || 'encrypted_file';
+        if (rawMetaHeader) {
+          const serverMeta = JSON.parse(rawMetaHeader);
+          const zkMeta = {
+            fileId,
+            filename: serverMeta.filename || baseName,
+            originalSize: serverMeta.original_size || ciphertext.byteLength,
+            encryptedSize: ciphertext.byteLength,
+            algorithm: serverMeta.encryption_algorithm || 'AES-256-GCM',
+            keyDerivation: serverMeta.key_derivation_function || 'Argon2id',
+            salt: serverMeta.salt || '',
+            iv: serverMeta.nonce || serverMeta.iv || '',
+            authTag: serverMeta.tag || serverMeta.auth_tag || '',
+            signature: serverMeta.signature || undefined,
+            signatureAlgorithm: serverMeta.signature_algorithm || undefined,
+            publicKeyId: serverMeta.public_key_signature || undefined,
+            checksum: serverMeta.file_hash || serverMeta.checksum || '',
+            timestamp: Date.now(),
+            useKeyWrap: Boolean(serverMeta.use_key_wrap || serverMeta.wrapped_key),
+            keyWrapAlgorithm: serverMeta.key_wrap_algorithm || undefined,
+            wrappedKey: serverMeta.wrapped_key || undefined,
+            version: '1.0.0',
+          };
+          const container = packZkenc(ciphertext, zkMeta);
+          const outName = zkMeta.filename.endsWith('.zkenc')
+            ? zkMeta.filename
+            : `${zkMeta.filename}.zkenc`;
+          FileService.downloadFile(container, outName);
+        } else {
+          FileService.downloadFile(ciphertext, `${baseName}.zkenc`);
+        }
       }
-      toast.success('File đã được tải xuống');
+      toast.success('Đã tải xuống tệp .zkenc (có thể mở lại bằng Giải mã & Kiểm tra)');
     } catch (error: any) {
       toast.error(`Lỗi tải file: ${error.response?.data?.detail || error.message}`);
     }

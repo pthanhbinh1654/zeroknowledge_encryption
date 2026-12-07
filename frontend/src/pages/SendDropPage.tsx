@@ -23,6 +23,9 @@ interface CreatedDropResult {
   tamperSealed: boolean;
 }
 
+const MAX_DROP_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
+const MAX_SECRET_TEXT_CHARS = 500_000; // ~500 KB plain text
+
 const SendDropPage: React.FC = () => {
   const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -49,8 +52,26 @@ const SendDropPage: React.FC = () => {
       toast.error(t('Choose a file to send', 'Vui lòng chọn một tệp để gửi'));
       return;
     }
+    if (inputMode === 'file' && file && file.size > MAX_DROP_FILE_BYTES) {
+      toast.error(
+        t(
+          'File exceeds the 100 MB drop limit. Use Local Encrypt (.zkenc) for files up to 500 MB.',
+          'Tệp vượt quá giới hạn 100 MB của link tự hủy. Hãy dùng Mã hóa (.zkenc) cho tệp tới 500 MB.'
+        )
+      );
+      return;
+    }
     if (inputMode === 'text' && !secretText.trim()) {
       toast.error(t('Paste secret text or credentials', 'Vui lòng dán nội dung bí mật'));
+      return;
+    }
+    if (inputMode === 'text' && secretText.length > MAX_SECRET_TEXT_CHARS) {
+      toast.error(
+        t(
+          `Secret text exceeds ${MAX_SECRET_TEXT_CHARS.toLocaleString()} characters. Send it as a file instead.`,
+          `Văn bản mật vượt quá ${MAX_SECRET_TEXT_CHARS.toLocaleString()} ký tự. Hãy gửi dưới dạng tệp tin.`
+        )
+      );
       return;
     }
 
@@ -141,14 +162,14 @@ const SendDropPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight">
           {t('Send a Secret File or Note That Self-Destructs', 'Gửi Tệp Hoặc Bí Mật Tự Hủy Qua 1 Đường Link')}
         </h1>
         <p className="text-sm text-secondary-600 dark:text-secondary-400">
           {t(
-            'Share .env files, passwords, contracts, or ID scans safely over chat or email. Encrypted in your browser before upload — the decryption key stays in the link fragment (#) and never reaches our server.',
+            'Share .env files, passwords, contracts, or ID scans safely over chat or email. The decryption key stays in the URL fragment (#) and never reaches our server.',
             'Gửi file .env, mật khẩu, hợp đồng hay ảnh CCCD qua Zalo/Slack/Email mà không để lộ lịch sử chat. Khóa giải mã nằm sau dấu # trong link — server không bao giờ nhìn thấy khóa.'
           )}
         </p>
@@ -170,6 +191,9 @@ const SendDropPage: React.FC = () => {
           </Link>
         </div>
       )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8">
 
       {!created ? (
         <form
@@ -258,7 +282,8 @@ const SendDropPage: React.FC = () => {
               />
               <textarea
                 data-testid="drop-text-input"
-                rows={5}
+                rows={6}
+                maxLength={MAX_SECRET_TEXT_CHARS}
                 value={secretText}
                 onChange={(e) => setSecretText(e.target.value)}
                 placeholder={t(
@@ -267,6 +292,17 @@ const SendDropPage: React.FC = () => {
                 )}
                 className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 p-3 text-sm font-mono"
               />
+              <div className="flex items-center justify-between text-[11px] text-secondary-500">
+                <span>
+                  {t(
+                    'Displayed as escaped plain text (<pre>) — HTML/scripts can never execute (XSS-safe).',
+                    'Hiển thị dạng văn bản thuần đã thoát mã (<pre>) — chặn tuyệt đối thực thi script/XSS.'
+                  )}
+                </span>
+                <span className="font-mono shrink-0">
+                  {secretText.length.toLocaleString()} / {MAX_SECRET_TEXT_CHARS.toLocaleString()}
+                </span>
+              </div>
             </div>
           )}
 
@@ -418,6 +454,64 @@ const SendDropPage: React.FC = () => {
           </div>
         </div>
       )}
+        </div>
+
+        {/* Right: Security Guarantees & Limits */}
+        <aside className="lg:col-span-4 space-y-4">
+          <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-secondary-500">
+              {t('How Zero-Knowledge Link Works', 'Cơ chế bảo mật Link tự hủy')}
+            </h2>
+            <ul className="space-y-2.5 text-xs text-secondary-600 dark:text-secondary-400">
+              <li className="flex gap-2">
+                <LockClosedIcon className="h-4 w-4 text-primary-600 shrink-0 mt-0.5" />
+                <span>
+                  {t(
+                    'Encrypted with AES-256-GCM inside your browser. The key lives only after "#" — browsers never send "#" fragments to any server.',
+                    'Mã hóa AES-256-GCM ngay tại trình duyệt. Khóa chỉ nằm sau dấu "#" — trình duyệt không bao giờ gửi phần "#" lên server.'
+                  )}
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <FireIcon className="h-4 w-4 text-orange-500 shrink-0 mt-0.5" />
+                <span>
+                  {t(
+                    'Once downloads reach 0, the encrypted blob is permanently deleted from disk (410 Gone).',
+                    'Khi hết số lượt mở, bản mã bị xóa vĩnh viễn khỏi server (trả lỗi 410 Gone).'
+                  )}
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <ShieldCheckIcon className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  {t(
+                    'Optional ML-DSA-65 (FIPS 204) seal proves the payload was not altered in transit; text drops render XSS-safely.',
+                    'Dấu chống giả mạo ML-DSA-65 chứng minh dữ liệu nguyên vẹn; văn bản hiển thị an toàn chống XSS.'
+                  )}
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-secondary-50/80 dark:bg-secondary-900/60 p-4 space-y-2 text-xs">
+            <div className="font-semibold text-secondary-800 dark:text-secondary-200">
+              {t('Limits for this tool', 'Giới hạn của chức năng này')}
+            </div>
+            <div className="flex justify-between text-secondary-600 dark:text-secondary-400">
+              <span>{t('Max file size', 'Dung lượng tệp tối đa')}</span>
+              <span className="font-mono font-semibold">100 MB</span>
+            </div>
+            <div className="flex justify-between text-secondary-600 dark:text-secondary-400">
+              <span>{t('Max secret text', 'Độ dài văn bản mật')}</span>
+              <span className="font-mono font-semibold">500,000 {t('chars', 'ký tự')}</span>
+            </div>
+            <div className="flex justify-between text-secondary-600 dark:text-secondary-400">
+              <span>{t('Max retention', 'Lưu tối đa')}</span>
+              <span className="font-mono font-semibold">7 {t('days', 'ngày')}</span>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };

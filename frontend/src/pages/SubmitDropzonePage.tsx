@@ -22,6 +22,8 @@ interface PublicRequestMeta {
   expires_at?: string;
 }
 
+const MAX_DROPZONE_FILE_BYTES = 100 * 1024 * 1024; // 100 MB server limit
+
 const SubmitDropzonePage: React.FC = () => {
   const { requestId } = useParams<{ requestId: string }>();
   const { t } = useLanguage();
@@ -56,6 +58,16 @@ const SubmitDropzonePage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!meta || !file || !requestId) return;
+
+    if (file.size > MAX_DROPZONE_FILE_BYTES) {
+      toast.error(
+        t(
+          'File exceeds the 100 MB upload limit. Compress it or split into smaller files.',
+          'Tệp vượt quá giới hạn 100 MB. Vui lòng nén hoặc chia nhỏ tệp trước khi gửi.'
+        )
+      );
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -175,9 +187,17 @@ const SubmitDropzonePage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <p className="text-sm font-medium">
-                {t('Drop your file here or click to select', 'Kéo thả tệp vào đây hoặc nhấn để chọn')}
-              </p>
+              <div>
+                <p className="text-sm font-medium">
+                  {t('Drop your file here or click to select', 'Kéo thả tệp vào đây hoặc nhấn để chọn')}
+                </p>
+                <p className="text-xs text-secondary-500 mt-1">
+                  {t(
+                    `Maximum 100 MB per file · ${meta.remaining_slots} slot(s) remaining`,
+                    `Tối đa 100 MB / tệp · Còn ${meta.remaining_slots} lượt gửi`
+                  )}
+                </p>
+              </div>
             )}
           </div>
 

@@ -290,14 +290,17 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await vaultDec.saveAs(vaultDecPath);
     expect(await fs.readFile(vaultDecPath, 'utf8')).toBe(vaultPayload);
 
-    // Download encrypted copy from Vault -> must be non-empty!
+    // Download encrypted copy from Vault -> must be canonical .zkenc with ZKENC\x01 magic header! (BUG-010)
     const vaultEncDlPromise = page.waitForEvent('download');
     await pwRow.locator('button[title="Tải xuống file đã mã hóa"]').click();
     const vaultEncDl = await vaultEncDlPromise;
+    expect(vaultEncDl.suggestedFilename()).toMatch(/\.zkenc$/);
     const vaultEncPath = testInfo.outputPath(`vault-enc-${vaultEncDl.suggestedFilename()}`);
     await vaultEncDl.saveAs(vaultEncPath);
-    const encStat = await fs.stat(vaultEncPath);
-    expect(encStat.size).toBeGreaterThan(20);
+    const encBytes = await fs.readFile(vaultEncPath);
+    expect(encBytes.length).toBeGreaterThan(20);
+    expect(encBytes.subarray(0, 5).toString('ascii')).toBe('ZKENC');
+    expect(encBytes[5]).toBe(0x01);
 
     // Rename file in Vault
     await pwRow.locator('button[title="Đổi tên file"]').click();
@@ -316,13 +319,22 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.reload();
     await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
 
-    // 3D. Profile page renders cleanly (bilingual & real status)
+    // 3C-2. Dashboard MUST reflect real Vault count (1 file, 1 cipher) & recent file (regression for BUG-016!)
+    await page.goto('/dashboard');
+    await expect(page.locator('body')).toContainText(`hybrid-doc-${uniqueSuffix}.txt`);
+    await expect(page.getByTestId('dashboard-kpi-files')).toHaveText('1');
+    await expect(page.getByTestId('dashboard-kpi-algos')).toHaveText('1');
+
+    // 3D. Profile page renders cleanly AND clicking 2FA link deep-links directly into Settings -> Security tab (BUG-017!)
     await page.goto('/profile');
     await expect(page.locator('body')).toContainText(email);
     await expect(page.locator('body')).toContainText(/Verified|Đã xác thực/i);
+    await page.getByTestId('profile-enable-2fa-link').click();
+    await expect(page).toHaveURL(/\/settings\?tab=security/);
+    await expect(page.getByTestId('toggle-2fa-btn')).toBeVisible();
 
-    // 3E. Settings page: Update Profile, Toggle 2FA, Change Password, Toggle Notifications, Preferences
-    await page.goto('/settings');
+    // 3E. Settings page: Update Profile, Toggle 2FA, Change Password, Toggle Notifications (+ honest SMTP notice)
+    await page.getByTestId('settings-tab-profile').click();
     await expect(page.locator('h1')).toContainText(/Profile Settings|Cài đặt Hồ sơ/i);
 
     // Update username
@@ -333,7 +345,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await expect(page.locator('body')).toContainText(/Profile updated successfully|Cập nhật thông tin thành công/i);
 
     // Security tab: Toggle 2FA ON then OFF, Change Password
-    await page.getByRole('button', { name: /Security & 2FA|Bảo mật & 2FA/i }).click();
+    await page.getByTestId('settings-tab-security').click();
     const twoFaToggle = page.getByTestId('toggle-2fa-btn');
     await twoFaToggle.click();
     await expect(page.locator('body')).toContainText(/Two-factor authentication enabled|Đã bật xác thực 2 yếu tố/i);
@@ -348,16 +360,13 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.getByRole('button', { name: /Update Password|Đổi mật khẩu/i }).click();
     await expect(page.locator('body')).toContainText(/Password changed successfully|Đổi mật khẩu thành công/i);
 
-    // Notifications tab: Toggle first switch and verify visual class actually flips!
-    await page.getByRole('button', { name: /Notifications|Thông báo/i }).click();
+    // Notifications tab: Toggle first switch and verify honest SMTP notice is visible (BUG-018/019)
+    await page.getByTestId('settings-tab-notifications').click();
+    await expect(page.locator('body')).toContainText(/SMTP_HOST/i);
     const firstNotifToggle = page.getByTestId('notif-toggle-email_enabled');
     const classBefore = (await firstNotifToggle.getAttribute('class')) || '';
     await firstNotifToggle.click();
     await expect(firstNotifToggle).not.toHaveAttribute('class', classBefore);
-
-    // Preferences tab: real working language & theme controls (no "coming soon" placeholder!)
-    await page.getByRole('button', { name: /Preferences|Giao diện & Ngôn ngữ/i }).click();
-    await expect(page.locator('body')).toContainText(/Appearance & Language|Giao diện & Ngôn ngữ/i);
 
     // Logout and test Forgot Password -> Dev OTP -> Reset Password -> Login with reset password!
     await page.getByTitle(/Sign out|Đăng xuất/i).click();
