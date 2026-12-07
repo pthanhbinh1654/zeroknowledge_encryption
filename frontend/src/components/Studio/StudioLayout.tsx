@@ -170,7 +170,7 @@ const StudioLayout: React.FC = () => {
               ZK-PQC Handoff
             </div>
             <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
-              {t('Zero-Knowledge · FIPS 203/204', 'Zero-Knowledge · Chuẩn NIST')}
+              Zero-Knowledge
             </div>
           </div>
         </Link>
@@ -204,7 +204,7 @@ const StudioLayout: React.FC = () => {
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   clsx(
-                    'group flex items-start gap-2.5 px-2.5 py-2 rounded-lg transition-colors',
+                    'group flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors',
                     isActive
                       ? 'bg-primary-50 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
                       : 'text-secondary-700 dark:text-secondary-300 hover:bg-secondary-100 dark:hover:bg-secondary-800/70'
@@ -215,20 +215,13 @@ const StudioLayout: React.FC = () => {
                   <>
                     <item.icon
                       className={clsx(
-                        'h-4 w-4 mt-0.5 shrink-0',
+                        'h-4 w-4 shrink-0',
                         isActive
                           ? 'text-primary-600 dark:text-primary-400'
                           : 'text-secondary-400 group-hover:text-secondary-600 dark:group-hover:text-secondary-200'
                       )}
                     />
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[13px] font-semibold truncate">{item.label}</div>
-                      {item.hint && (
-                        <div className="text-[11px] text-secondary-500 dark:text-secondary-400 truncate mt-0.5">
-                          {item.hint}
-                        </div>
-                      )}
-                    </div>
+                    <span className="text-[13px] font-medium truncate">{item.label}</span>
                   </>
                 )}
               </NavLink>
@@ -238,17 +231,9 @@ const StudioLayout: React.FC = () => {
       </nav>
 
       {/* Sidebar Trust Footer */}
-      <div className="p-3 border-t border-secondary-200 dark:border-secondary-800 text-[11px] text-secondary-500 dark:text-secondary-400 bg-secondary-50/70 dark:bg-secondary-950/50">
-        <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
-          <span>{t('100% Browser Encrypted', 'Mã hóa 100% tại trình duyệt')}</span>
-        </div>
-        <p className="mt-1 leading-relaxed">
-          {t(
-            'Plaintext, passwords & private keys never leave your device.',
-            'Dữ liệu gốc, mật khẩu & khóa bí mật không bao giờ rời khỏi máy.'
-          )}
-        </p>
+      <div className="px-4 py-3 border-t border-secondary-200 dark:border-secondary-800 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+        <span>{t('100% Browser Encrypted', 'Mã hóa 100% tại trình duyệt')}</span>
       </div>
     </div>
   );

@@ -142,14 +142,11 @@ const StudioDecryptPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
-          {t('Decrypt & Inspect (.zkenc)', 'Giải mã & Kiểm tra Header (.zkenc)')}
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
+          {t('Decrypt & Inspect (.zkenc)', 'Giải mã & Kiểm tra (.zkenc)')}
         </h1>
-        <p className="text-sm text-secondary-600 dark:text-secondary-400 mt-1">
-          {t(
-            'Drop any .zkenc v1 or legacy encrypted file to automatically inspect its cryptographic header, verify AEAD & Post-Quantum signatures, and recover plaintext locally.',
-            'Kéo thả tệp .zkenc v1 hoặc tệp mã hóa cũ để tự động đọc header thuật toán, xác minh AEAD & chữ ký PQC, và giải mã ngay trên trình duyệt.'
-          )}
+        <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
+          {t('Drop a .zkenc file to inspect header and decrypt locally.', 'Kéo thả tệp .zkenc để đọc header và giải mã tại máy.')}
         </p>
       </div>
 

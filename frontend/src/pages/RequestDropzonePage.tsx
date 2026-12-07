@@ -222,13 +222,13 @@ const RequestDropzonePage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          {t('Request Sensitive Files Securely (Post-Quantum Dropzone)', 'Tạo Link Nhận Tài Liệu Mật (Dropzone Kháng Lượng Tử)')}
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {t('Request Files', 'Tạo link nhận tệp')}
         </h1>
-        <p className="text-sm text-secondary-600 dark:text-secondary-400 mt-1">
+        <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Need a client, candidate, or teammate to send you ID scans, contracts, or server keys? Send them 1 simple upload link — their browser automatically encrypts with your Post-Quantum public key before upload.',
-            'Cần khách hàng, ứng viên hay đồng nghiệp gửi ảnh CCCD, hợp đồng, khóa server? Chỉ gửi họ 1 link upload đơn giản — trình duyệt của họ tự mã hóa bằng khóa công khai ML-KEM-1024 của bạn trước khi tải lên.'
+            'Send 1 upload link · files auto-encrypt for you only (ML-KEM-1024).',
+            'Gửi 1 đường link · tệp tự mã hóa riêng cho bạn trước khi tải lên.'
           )}
         </p>
       </div>
@@ -301,13 +301,8 @@ const RequestDropzonePage: React.FC = () => {
           </button>
 
           <div className="text-[11px] text-secondary-500 flex items-center gap-1.5">
-            <ShieldCheckIcon className="h-4 w-4 text-emerald-500 shrink-0" />
-            <span>
-              {t(
-                'Private decryption key stays in this browser only — the server never sees it.',
-                'Khóa bí mật giải mã chỉ lưu tại trình duyệt này — server không bao giờ nhận được.'
-              )}
-            </span>
+            <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+            <span>{t('Key stays in this browser session only.', 'Khóa chỉ lưu trong phiên trình duyệt này.')}</span>
           </div>
         </form>
 

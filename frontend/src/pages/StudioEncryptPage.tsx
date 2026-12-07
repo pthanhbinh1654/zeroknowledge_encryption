@@ -285,19 +285,16 @@ const StudioEncryptPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Compact Hero */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
-            {t('Encrypt Files & Folders (.zkenc)', 'Mã hóa Tệp & Thư mục (.zkenc)')}
-          </h1>
-          <p className="text-sm text-secondary-600 dark:text-secondary-400 mt-1">
-            {t(
-              'Encrypt locally in your browser with AES-256-GCM / XChaCha20-Poly1305, optional Post-Quantum ML-KEM-1024 key wrap, and ML-DSA-65/87 signatures. No account required.',
-              'Mã hóa trực tiếp trên trình duyệt bằng AES-256-GCM / XChaCha20-Poly1305, tùy chọn bọc khóa kháng lượng tử ML-KEM-1024 và chữ ký ML-DSA-65/87. Không cần tài khoản.'
-            )}
-          </p>
-        </div>
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
+          {t('Encrypt (.zkenc)', 'Mã hóa tệp (.zkenc)')}
+        </h1>
+        <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
+          {t(
+            'Encrypt locally in browser · max 500 MB (100 MB to Vault).',
+            'Mã hóa tại trình duyệt · tối đa 500 MB (100 MB lên Vault).'
+          )}
+        </p>
       </div>
 
       <form onSubmit={handleEncrypt} className="grid grid-cols-1 lg:grid-cols-12 gap-6">

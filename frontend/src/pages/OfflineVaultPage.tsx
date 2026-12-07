@@ -128,23 +128,22 @@ const OfflineVaultPage: React.FC = () => {
   const totalSelectedBytes = files.reduce((s, f) => s + f.size, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">
-          {t('Portable Self-Decrypting Vault (.locked.html)', 'Đóng Gói Két Sắt 1 Tệp Tự Mở (.locked.html)')}
+    <div className="max-w-2xl mx-auto space-y-5">
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {t('Offline Vault (.locked.html)', 'Tệp Offline (.locked.html)')}
         </h1>
-        <p className="text-sm text-secondary-600 dark:text-secondary-400">
+        <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Lock any file or folder into a single standalone .html file. Double-click it in any browser — even offline 10 years from now with zero servers or apps.',
-            'Khóa tệp hoặc cả thư mục thành 1 file .html duy nhất. Người nhận chỉ cần nhấp đúp mở bằng trình duyệt (kể cả tắt mạng, 10 năm sau không còn server) rồi nhập mật khẩu để lấy lại tệp gốc.'
+            'Pack files into 1 .html · double-click offline forever · max 50 MB.',
+            'Đóng gói thành 1 file .html mở không cần mạng · tối đa 50 MB.'
           )}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <form
         onSubmit={handleGenerate}
-        className="lg:col-span-8 rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-5"
+        className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-6 shadow-sm space-y-5"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-secondary-500">
@@ -356,39 +355,6 @@ const OfflineVaultPage: React.FC = () => {
           </div>
         )}
       </form>
-
-      <aside className="lg:col-span-4 space-y-4">
-        <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm space-y-3 text-xs text-secondary-600 dark:text-secondary-400">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-secondary-500">
-            {t('When to use .locked.html', 'Khi nào nên dùng .locked.html?')}
-          </h2>
-          <p>
-            {t(
-              'Best for sending contracts, recovery codes, or personal documents via Email/USB to someone who does not have this app installed.',
-              'Lý tưởng khi gửi hợp đồng, mã khôi phục, giấy tờ qua Email/USB cho người nhận không cài phần mềm nào.'
-            )}
-          </p>
-          <div className="pt-2 border-t border-secondary-100 dark:border-secondary-800 space-y-1.5">
-            <div className="flex justify-between">
-              <span>{t('Recommended size', 'Khuyến nghị')}</span>
-              <span className="font-mono font-semibold">≤ 25 MB</span>
-            </div>
-            <div className="flex justify-between">
-              <span>{t('Hard limit', 'Giới hạn tối đa')}</span>
-              <span className="font-mono font-semibold">50 MB</span>
-            </div>
-            <div className="flex justify-between">
-              <span>{t('Crypto inside HTML', 'Mật mã tích hợp')}</span>
-              <span className="font-mono font-semibold">PBKDF2 + AES-GCM</span>
-            </div>
-            <div className="flex justify-between">
-              <span>{t('Network policy', 'Chính sách mạng')}</span>
-              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">CSP: 0 network</span>
-            </div>
-          </div>
-        </div>
-      </aside>
-      </div>
     </div>
   );
 };

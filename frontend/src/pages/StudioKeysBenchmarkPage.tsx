@@ -232,14 +232,14 @@ const StudioKeysBenchmarkPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
-          {t('Keys, Detached Signatures & Live PQC Benchmark', 'Quản lý Khóa, Chữ ký số & Đo hiệu năng PQC')}
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
+          {t('Keys, Sign & Benchmark', 'Khóa, Ký số & Đo PQC')}
         </h1>
-        <p className="text-sm text-secondary-600 dark:text-secondary-400">
+        <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Note: Encryption keys (2 types: ML-KEM-1024, X25519) lock files; Signing keys (3 types: ML-DSA-65, ML-DSA-87, Ed25519) prove file authorship. They are separate cryptographic primitives.',
-            'Lưu ý dễ hiểu: Khóa MÃ HÓA (2 loại: ML-KEM-1024, X25519) dùng để khóa/mở tệp; Khóa KÝ SỐ (3 loại: ML-DSA-65, ML-DSA-87, Ed25519) dùng để đóng dấu & kiểm tra tác giả — 2 nhóm này không dùng lẫn cho nhau.'
+            'Encryption keys (2) lock files · Signing keys (3) verify authorship.',
+            'Khóa mã hóa (2) để khóa tệp · Khóa ký số (3) để ký & xác minh.'
           )}
         </p>
       </div>
@@ -290,15 +290,10 @@ const StudioKeysBenchmarkPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Clear human explanation for currently selected algorithm */}
-          <div className="p-3 rounded-xl bg-secondary-50 dark:bg-secondary-950 border border-secondary-200 dark:border-secondary-800 text-xs space-y-1">
-            <div className="font-semibold text-primary-700 dark:text-primary-400 flex items-center gap-1.5">
-              <InformationCircleIcon className="h-4 w-4 shrink-0" />
-              <span>{activeGuide.role}</span>
-            </div>
-            <p className="text-secondary-600 dark:text-secondary-400 leading-relaxed">
-              {activeGuide.summary}
-            </p>
+          {/* Concise 1-line guide for selected algorithm */}
+          <div className="px-3 py-2 rounded-lg bg-secondary-50 dark:bg-secondary-950 border border-secondary-200 dark:border-secondary-800 text-xs text-secondary-600 dark:text-secondary-400 flex items-center gap-1.5">
+            <InformationCircleIcon className="h-4 w-4 text-primary-600 shrink-0" />
+            <span className="font-medium text-secondary-800 dark:text-secondary-200">{activeGuide.role}</span>
           </div>
 
           {generatedKeyPair ? (

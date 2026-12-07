@@ -132,14 +132,11 @@ const Dashboard: React.FC = () => {
       {/* Welcome & Quick Workflows */}
       <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-secondary-900 dark:text-white">
-            {t('Account Overview', 'Tổng quan Tài khoản Vault')}
+          <h1 className="text-xl font-bold tracking-tight text-secondary-900 dark:text-white">
+            {t('Account Overview', 'Tổng quan Vault')}
           </h1>
-          <p className="text-sm text-secondary-600 dark:text-secondary-400 mt-0.5">
-            {t(
-              `Signed in as ${user?.username || user?.email} · Zero-Knowledge encrypted storage`,
-              `Đang đăng nhập với ${user?.username || user?.email} · Lưu trữ mã hóa Zero-Knowledge`
-            )}
+          <p className="text-xs text-secondary-500 dark:text-secondary-400 mt-0.5">
+            {user?.username || user?.email}
           </p>
         </div>
 
