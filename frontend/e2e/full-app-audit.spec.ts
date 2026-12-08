@@ -151,13 +151,27 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await page.getByTestId('claim-drop-btn').click();
     await expect(page.getByTestId('revealed-secret-text')).toHaveText('SECRET_TOKEN=retry_ok_2026');
 
+    // 2B-0. Selecting an oversized (>100 MB) file on /offline must be rejected IMMEDIATELY on selection + flip EN/VI!
+    const oversizedPath = testInfo.outputPath('oversized-110mb.bin');
+    const fh = await fs.open(oversizedPath, 'w');
+    await fh.truncate(110 * 1024 * 1024);
+    await fh.close();
+
+    await page.goto('/offline');
+    await page.getByTestId('offline-file-input').setInputFiles(oversizedPath);
+    await expect(page.locator('body')).not.toContainText('oversized-110mb.bin');
+    await expect(page.getByTestId('build-offline-html-btn')).toBeDisabled();
+    await expect(page.locator('body')).toContainText(/File is too large \(110\.0 MB\)|Tệp quá lớn \(110\.0 MB\)/i);
+    await page.getByTestId('lang-toggle').click();
+    await expect(page.locator('body')).toContainText(/Tệp quá lớn \(110\.0 MB\)|File is too large \(110\.0 MB\)/i);
+    await page.getByTestId('lang-toggle').click();
+
     // 2B. Multi-file Offline .locked.html -> auto-zips into .zip and decrypts via file://
     const offA = testInfo.outputPath('doc1.txt');
     const offB = testInfo.outputPath('doc2.txt');
     await fs.writeFile(offA, 'Offline doc 1', 'utf8');
     await fs.writeFile(offB, 'Offline doc 2', 'utf8');
 
-    await page.goto('/offline');
     await page.getByTestId('offline-file-input').setInputFiles([offA, offB]);
     await page.getByTestId('offline-password-input').fill('ZipVault!2026');
     await page.getByTestId('build-offline-html-btn').click();
@@ -171,9 +185,11 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     const offlinePage = await context.newPage();
     await offlinePage.goto(pathToFileURL(lockedPath).href);
-    const recoverZipPromise = offlinePage.waitForEvent('download');
     await offlinePage.locator('#pw').fill('ZipVault!2026');
     await offlinePage.locator('#btn').click();
+    await expect(offlinePage.locator('#dl-btn')).toBeVisible();
+    const recoverZipPromise = offlinePage.waitForEvent('download');
+    await offlinePage.locator('#dl-btn').click();
     const recoverZip = await recoverZipPromise;
     const zipPath = testInfo.outputPath(`rec-${recoverZip.suggestedFilename()}`);
     await recoverZip.saveAs(zipPath);
@@ -267,28 +283,34 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await expect(page.locator('table')).toContainText(`hybrid-doc-${uniqueSuffix}.txt`);
     await expect(page.locator('table')).toContainText(`vault-doc-${uniqueSuffix}.txt`);
 
-    // Decrypt Hybrid ML-KEM-1024 file via auto-detected Private Key textarea!
+    // Decrypt Hybrid ML-KEM-1024 file via auto-detected Private Key textarea (decrypt -> explicit download!)
     const hybridRow = page.locator('table tbody tr', { hasText: `hybrid-doc-${uniqueSuffix}.txt` });
     await hybridRow.locator('button[title="Giải mã và tải xuống"]').click();
     await expect(page.getByTestId('vault-decrypt-privkey-input')).toBeVisible();
     await page.getByTestId('vault-decrypt-privkey-input').fill(hybridPrivKey);
+    await page.getByTestId('vault-decrypt-submit-btn').click();
+    await expect(page.getByTestId('vault-download-decrypted-btn')).toBeVisible();
     const hybridDecPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Giải mã và tải xuống' }).click();
+    await page.getByTestId('vault-download-decrypted-btn').click();
     const hybridDec = await hybridDecPromise;
     const hybridDecPath = testInfo.outputPath(`vault-hybrid-dec-${hybridDec.suggestedFilename()}`);
     await hybridDec.saveAs(hybridDecPath);
     expect(await fs.readFile(hybridDecPath, 'utf8')).toBe(hybridPayload);
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-    // Decrypt Password file from Vault modal
+    // Decrypt Password file from Vault modal (decrypt -> explicit download!)
     const pwRow = page.locator('table tbody tr', { hasText: `vault-doc-${uniqueSuffix}.txt` });
     await pwRow.locator('button[title="Giải mã và tải xuống"]').click();
     await page.getByPlaceholder('Nhập mật khẩu mã hóa file').fill('VaultFilePass!2026');
+    await page.getByTestId('vault-decrypt-submit-btn').click();
+    await expect(page.getByTestId('vault-download-decrypted-btn')).toBeVisible();
     const vaultDecPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Giải mã và tải xuống' }).click();
+    await page.getByTestId('vault-download-decrypted-btn').click();
     const vaultDec = await vaultDecPromise;
     const vaultDecPath = testInfo.outputPath(`vault-dec-${vaultDec.suggestedFilename()}`);
     await vaultDec.saveAs(vaultDecPath);
     expect(await fs.readFile(vaultDecPath, 'utf8')).toBe(vaultPayload);
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
 
     // Download encrypted copy from Vault -> must be canonical .zkenc with ZKENC\x01 magic header! (BUG-010)
     const vaultEncDlPromise = page.waitForEvent('download');

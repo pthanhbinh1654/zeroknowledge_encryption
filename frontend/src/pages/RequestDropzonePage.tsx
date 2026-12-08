@@ -67,6 +67,9 @@ const RequestDropzonePage: React.FC = () => {
   const [submissions, setSubmissions] = useState<ReceivedSubmission[]>([]);
   const [isLoadingInbox, setIsLoadingInbox] = useState(false);
   const [decryptingSubId, setDecryptingSubId] = useState<string | null>(null);
+  const [decryptedSubs, setDecryptedSubs] = useState<
+    Record<string, { data: Uint8Array; filename: string }>
+  >({});
 
   const activeDropzone = dropzones.find((d) => d.requestId === activeId) || null;
 
@@ -183,24 +186,35 @@ const RequestDropzonePage: React.FC = () => {
         privateKeyBytes
       );
 
-      const blob = new Blob([decrypted.decryptedData.buffer as ArrayBuffer], {
-        type: 'application/octet-stream',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = sub.filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      toast.success(t(`Decrypted & saved ${sub.filename}`, `Đã giải mã & tải về ${sub.filename}`));
+      // Store verified plaintext in memory — only save to disk when user explicitly clicks Download
+      setDecryptedSubs((prev) => ({
+        ...prev,
+        [sub.submission_id]: {
+          data: decrypted.decryptedData,
+          filename: sub.filename,
+        },
+      }));
     } catch (err) {
       toast.error(resolveMsg(toFriendlyError(err, 'decrypt'), lang));
     } finally {
       setDecryptingSubId(null);
     }
+  };
+
+  const handleSaveDecryptedSub = (subId: string) => {
+    const ready = decryptedSubs[subId];
+    if (!ready) return;
+    const blob = new Blob([ready.data.buffer as ArrayBuffer], {
+      type: 'application/octet-stream',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = ready.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleDeleteSubmission = async (submissionId: string) => {
@@ -409,18 +423,30 @@ const RequestDropzonePage: React.FC = () => {
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                data-testid={`decrypt-sub-${sub.submission_id}`}
-                                disabled={decryptingSubId === sub.submission_id}
-                                onClick={() => handleDecryptSubmission(sub)}
-                                className="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold inline-flex items-center gap-1"
-                              >
-                                <ArrowDownTrayIcon className="h-3.5 w-3.5" />
-                                {decryptingSubId === sub.submission_id
-                                  ? '...'
-                                  : t('Decrypt & Save', 'Giải mã & Lưu')}
-                              </button>
+                              {decryptedSubs[sub.submission_id] ? (
+                                <button
+                                  type="button"
+                                  data-testid={`download-sub-${sub.submission_id}`}
+                                  onClick={() => handleSaveDecryptedSub(sub.submission_id)}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                >
+                                  <ArrowDownTrayIcon className="h-3.5 w-3.5" />
+                                  {t('Download', 'Tải về')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  data-testid={`decrypt-sub-${sub.submission_id}`}
+                                  disabled={decryptingSubId === sub.submission_id}
+                                  onClick={() => handleDecryptSubmission(sub)}
+                                  className="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                >
+                                  <KeyIcon className="h-3.5 w-3.5" />
+                                  {decryptingSubId === sub.submission_id
+                                    ? '...'
+                                    : t('Decrypt', 'Giải mã')}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleDeleteSubmission(sub.submission_id)}

@@ -128,6 +128,18 @@ async def root():
     }
 
 
+@app.get("/api/limits")
+async def get_server_limits():
+    """Expose dynamically measured server upload limits to synchronize frontend guards."""
+    max_bytes = int(settings.MAX_FILE_SIZE)
+    return {
+        "max_upload_bytes": max_bytes,
+        "max_upload_mb": round(max_bytes / (1024 * 1024)),
+        "host_ram_gb": settings.HOST_RAM_GB,
+        "free_disk_gb": settings.FREE_DISK_GB,
+    }
+
+
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
@@ -149,6 +161,12 @@ async def health_check():
         "backends": {
             "database": settings.DATABASE_BACKEND.lower(),
             "storage": settings.STORAGE_BACKEND.lower(),
+        },
+        "limits": {
+            "max_upload_bytes": int(settings.MAX_FILE_SIZE),
+            "max_upload_mb": round(int(settings.MAX_FILE_SIZE) / (1024 * 1024)),
+            "host_ram_gb": settings.HOST_RAM_GB,
+            "free_disk_gb": settings.FREE_DISK_GB,
         },
         "services": {
             "database": db_ok,

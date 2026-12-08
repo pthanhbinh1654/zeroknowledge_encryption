@@ -165,6 +165,8 @@ export async function createSelfDecryptingHtml(
     .status { margin-top: 14px; font-size: 13px; min-height: 20px; }
     .err { color: #f87171; }
     .ok { color: #34d399; }
+    .dl-btn { display: none; margin-top: 12px; background: #059669; }
+    .dl-btn:hover { background: #047857; }
     .foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid #334155; font-size: 11px; color: #64748b; line-height: 1.5; }
   </style>
 </head>
@@ -178,9 +180,10 @@ export async function createSelfDecryptingHtml(
       <label for="pw">Enter password to unlock</label>
       <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required />
       ${safeHintHtml}
-      <button id="btn" type="submit">Unlock &amp; Download File</button>
+      <button id="btn" type="submit">Unlock File</button>
     </form>
     <div id="status" class="status" role="status"></div>
+    <button id="dl-btn" type="button" class="dl-btn">Download Decrypted File</button>
     <div class="foot">
       Decryption runs 100% offline in your browser using native Web Crypto API. No network requests are ever made.
     </div>
@@ -194,6 +197,20 @@ export async function createSelfDecryptingHtml(
       const pwInput = document.getElementById('pw');
       const btn = document.getElementById('btn');
       const statusEl = document.getElementById('status');
+      const dlBtn = document.getElementById('dl-btn');
+      let unlockedBlob = null;
+
+      dlBtn.addEventListener('click', function () {
+        if (!unlockedBlob) return;
+        const url = URL.createObjectURL(unlockedBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = payload.filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      });
 
       function b64ToBytes(b64) {
         const bin = atob(b64);
@@ -245,19 +262,13 @@ export async function createSelfDecryptingHtml(
             throw new Error('Integrity checksum mismatch');
           }
 
-          const blob = new Blob([plainBuf], { type: payload.mimeType || 'application/octet-stream' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = payload.filename;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-
+          unlockedBlob = new Blob([plainBuf], { type: payload.mimeType || 'application/octet-stream' });
+          dlBtn.style.display = 'block';
           statusEl.className = 'status ok';
-          statusEl.textContent = 'Unlocked & SHA-256 verified! Download started.';
+          statusEl.textContent = 'Unlocked & verified! Click Download below to save the file.';
         } catch (err) {
+          unlockedBlob = null;
+          dlBtn.style.display = 'none';
           statusEl.className = 'status err';
           statusEl.textContent = 'Wrong password or corrupted file.';
         } finally {

@@ -13,7 +13,11 @@ import clsx from 'clsx';
 import { ZeroKnowledgeEncryption, encryptForDrop } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
-import { APP_LIMITS } from '../config/limits';
+import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
 import {
   type BilingualMessage,
   msg,
@@ -30,11 +34,9 @@ interface CreatedDropResult {
   tamperSealed: boolean;
 }
 
-const MAX_DROP_FILE_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
-const MAX_SECRET_TEXT_CHARS = APP_LIMITS.SECRET_TEXT_MAX_CHARS;
-
 const SendDropPage: React.FC = () => {
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [inputMode, setInputMode] = useState<'file' | 'text'>('file');
@@ -52,6 +54,28 @@ const SendDropPage: React.FC = () => {
   const [formError, setFormError] = useState<BilingualMessage | null>(null);
   const [created, setCreated] = useState<CreatedDropResult | null>(null);
 
+  const limitLabel = formatLimitLabel(limits.serverUploadMb);
+
+  const handleSelectFile = (picked: File | null) => {
+    setFormError(null);
+    if (!picked) {
+      setFile(null);
+      return;
+    }
+    const sizeErr = validateFilesAgainstLimit(
+      [picked],
+      limits.serverUploadBytes,
+      limits.serverUploadMb
+    );
+    if (sizeErr) {
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setFormError(sizeErr);
+      return;
+    }
+    setFile(picked);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBackendOffline(false);
@@ -61,24 +85,26 @@ const SendDropPage: React.FC = () => {
       setFormError(msg('Please select a file to send.', 'Vui lòng chọn tệp cần gửi.'));
       return;
     }
-    if (inputMode === 'file' && file && file.size > MAX_DROP_FILE_BYTES) {
-      setFormError(
-        msg(
-          `File exceeds the ${APP_LIMITS.SERVER_UPLOAD_MB} MB limit. Use Encrypt (.zkenc) for larger files.`,
-          `Tệp vượt quá giới hạn ${APP_LIMITS.SERVER_UPLOAD_MB} MB. Hãy dùng Mã hóa (.zkenc) cho tệp lớn hơn.`
-        )
+    if (inputMode === 'file' && file) {
+      const sizeErr = validateFilesAgainstLimit(
+        [file],
+        limits.serverUploadBytes,
+        limits.serverUploadMb
       );
-      return;
+      if (sizeErr) {
+        setFormError(sizeErr);
+        return;
+      }
     }
     if (inputMode === 'text' && !secretText.trim()) {
       setFormError(msg('Please enter your secret text.', 'Vui lòng nhập nội dung bí mật.'));
       return;
     }
-    if (inputMode === 'text' && secretText.length > MAX_SECRET_TEXT_CHARS) {
+    if (inputMode === 'text' && secretText.length > limits.secretTextMaxChars) {
       setFormError(
         msg(
-          `Text exceeds ${MAX_SECRET_TEXT_CHARS.toLocaleString()} characters. Send it as a file instead.`,
-          `Văn bản vượt quá ${MAX_SECRET_TEXT_CHARS.toLocaleString()} ký tự. Hãy gửi dưới dạng tệp tin.`
+          `Text exceeds ${limits.secretTextMaxChars.toLocaleString()} characters. Send it as a file instead.`,
+          `Văn bản vượt quá ${limits.secretTextMaxChars.toLocaleString()} ký tự. Hãy gửi dưới dạng tệp tin.`
         )
       );
       return;
@@ -171,8 +197,8 @@ const SendDropPage: React.FC = () => {
         </h1>
         <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Encrypted in browser · key stays in #link · max 100 MB.',
-            'Mã hóa tại máy · khóa nằm sau dấu # · tối đa 100 MB.'
+            `Encrypted in browser · key stays in #link · max ${limitLabel} on this device.`,
+            `Mã hóa tại máy · khóa nằm sau dấu # · tối đa ${limitLabel} trên máy này.`
           )}
         </p>
       </div>
@@ -234,13 +260,13 @@ const SendDropPage: React.FC = () => {
                 data-testid="drop-file-input"
                 type="file"
                 className="hidden"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                onChange={(e) => handleSelectFile(e.target.files?.[0] || null)}
               />
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  setFile(e.dataTransfer.files?.[0] || null);
+                  handleSelectFile(e.dataTransfer.files?.[0] || null);
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 className="cursor-pointer rounded-xl border-2 border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 p-8 text-center transition-colors"
@@ -259,7 +285,10 @@ const SendDropPage: React.FC = () => {
                       {t('Drop any sensitive file here or click to choose', 'Kéo thả tệp nhạy cảm vào đây hoặc nhấn để chọn')}
                     </p>
                     <p className="text-xs text-secondary-500 mt-1">
-                      {t('PDF, .env, ZIP, ID scans, keys — up to 100 MB', 'PDF, .env, ZIP, ảnh CCCD, SSH key — tối đa 100 MB')}
+                      {t(
+                        `PDF, .env, ZIP, images — max ${limitLabel} (auto-measured)`,
+                        `PDF, .env, ZIP, ảnh — tối đa ${limitLabel} (tự đo theo máy)`
+                      )}
                     </p>
                   </div>
                 )}
@@ -279,7 +308,7 @@ const SendDropPage: React.FC = () => {
               <textarea
                 data-testid="drop-text-input"
                 rows={6}
-                maxLength={MAX_SECRET_TEXT_CHARS}
+                maxLength={limits.secretTextMaxChars}
                 value={secretText}
                 onChange={(e) => setSecretText(e.target.value)}
                 placeholder={t(
@@ -288,16 +317,8 @@ const SendDropPage: React.FC = () => {
                 )}
                 className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 p-3 text-sm font-mono"
               />
-              <div className="flex items-center justify-between text-[11px] text-secondary-500">
-                <span>
-                  {t(
-                    'Displayed as escaped plain text (<pre>) — HTML/scripts can never execute (XSS-safe).',
-                    'Hiển thị dạng văn bản thuần đã thoát mã (<pre>) — chặn tuyệt đối thực thi script/XSS.'
-                  )}
-                </span>
-                <span className="font-mono shrink-0">
-                  {secretText.length.toLocaleString()} / {MAX_SECRET_TEXT_CHARS.toLocaleString()}
-                </span>
+              <div className="flex justify-end text-[11px] text-secondary-500 font-mono">
+                {secretText.length.toLocaleString()} / {limits.secretTextMaxChars.toLocaleString()}
               </div>
             </div>
           )}

@@ -215,6 +215,7 @@ export class ApiClient {
     onProgress?: (progress: number) => void
   ): Promise<T> {
     const response: AxiosResponse<T> = await apiClient.post(url, formData, {
+      timeout: 300000,
       onUploadProgress: (event) => {
         if (onProgress && event.total) {
           onProgress(Math.round((event.loaded * 100) / event.total));

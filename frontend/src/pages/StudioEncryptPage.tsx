@@ -27,8 +27,16 @@ import {
 import { ApiClient } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { APP_LIMITS } from '../config/limits';
-import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
+import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
+import {
+  type BilingualMessage,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 interface EncryptOutcome {
   containerBytes: Uint8Array;
@@ -40,12 +48,14 @@ interface EncryptOutcome {
 }
 
 const CHUNK_THRESHOLD_BYTES = 50 * 1024 * 1024; // 50 MB
-const MAX_LOCAL_ENCRYPT_BYTES = APP_LIMITS.LOCAL_ENCRYPT_MAX_BYTES;
-const MAX_VAULT_UPLOAD_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
 
 const StudioEncryptPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
+  const localLimitLabel = formatLimitLabel(limits.localEncryptMaxMb);
+  const vaultLimitLabel = formatLimitLabel(limits.serverUploadMb);
+  const [selectError, setSelectError] = useState<BilingualMessage | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +85,20 @@ const StudioEncryptPage: React.FC = () => {
   const [outcome, setOutcome] = useState<EncryptOutcome | null>(null);
 
   const handleFilesChosen = (picked: File[], folder: boolean) => {
+    setSelectError(null);
     if (picked.length === 0) return;
+    const sizeErr = validateFilesAgainstLimit(
+      picked,
+      limits.localEncryptMaxBytes,
+      limits.localEncryptMaxMb
+    );
+    if (sizeErr) {
+      setFiles([]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (folderInputRef.current) folderInputRef.current.value = '';
+      setSelectError(sizeErr);
+      return;
+    }
     setFiles(picked);
     setIsFolderSelection(folder);
     setOutcome(null);
@@ -138,14 +161,13 @@ const StudioEncryptPage: React.FC = () => {
       return;
     }
 
-    const totalBytes = files.reduce((s, f) => s + f.size, 0);
-    if (totalBytes > MAX_LOCAL_ENCRYPT_BYTES) {
-      toast.error(
-        t(
-          'Total input exceeds the 500 MB browser RAM limit.',
-          'Tổng dung lượng vượt giới hạn 500 MB bộ nhớ trình duyệt.'
-        )
-      );
+    const sizeErr = validateFilesAgainstLimit(
+      files,
+      limits.localEncryptMaxBytes,
+      limits.localEncryptMaxMb
+    );
+    if (sizeErr) {
+      setSelectError(sizeErr);
       return;
     }
 
@@ -232,11 +254,11 @@ const StudioEncryptPage: React.FC = () => {
 
   const handleSaveToVault = async () => {
     if (!outcome || !isAuthenticated) return;
-    if (outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES) {
+    if (outcome.result.encryptedData.byteLength > limits.serverUploadBytes) {
       toast.error(
         t(
-          'Encrypted file exceeds the 100 MB Self-Hosted Vault limit. Download the .zkenc file locally instead.',
-          'Bản mã vượt quá giới hạn 100 MB của Kho Vault. Hãy dùng nút "Tải xuống tệp .zkenc" về máy thay thế.'
+          `Encrypted file exceeds the ${vaultLimitLabel} Vault limit. Download .zkenc locally instead.`,
+          `Bản mã vượt giới hạn ${vaultLimitLabel} của Vault. Hãy tải tệp .zkenc về máy thay thế.`
         )
       );
       return;
@@ -286,8 +308,8 @@ const StudioEncryptPage: React.FC = () => {
         </h1>
         <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Encrypt locally in browser · max 500 MB (100 MB to Vault).',
-            'Mã hóa tại trình duyệt · tối đa 500 MB (100 MB lên Vault).'
+            `Encrypt locally in browser · max ${localLimitLabel} (${vaultLimitLabel} to Vault).`,
+            `Mã hóa tại trình duyệt · tối đa ${localLimitLabel} (${vaultLimitLabel} lên Vault).`
           )}
         </p>
       </div>
@@ -355,8 +377,8 @@ const StudioEncryptPage: React.FC = () => {
                   </p>
                   <p className="text-xs text-secondary-500">
                     {t(
-                      'Single file, multiple files (ZIP), or folder · Local limit 500 MB · Vault upload limit 100 MB',
-                      'Tệp đơn, nhiều tệp (ZIP), hoặc thư mục · Cục bộ tối đa 500 MB · Lưu Vault tối đa 100 MB'
+                      `File or folder · Local max ${localLimitLabel} · Vault max ${vaultLimitLabel} (auto-measured)`,
+                      `Tệp hoặc thư mục · Cục bộ tối đa ${localLimitLabel} · Vault tối đa ${vaultLimitLabel} (tự đo)`
                     )}
                   </p>
                 </div>
@@ -379,6 +401,14 @@ const StudioEncryptPage: React.FC = () => {
                 </div>
               )}
             </div>
+            {selectError && (
+              <div
+                data-testid="encrypt-size-error"
+                className="mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300"
+              >
+                {resolveMsg(selectError, lang)}
+              </div>
+            )}
           </div>
 
           {/* Protection Mode & Algorithms */}
@@ -735,7 +765,7 @@ const StudioEncryptPage: React.FC = () => {
                         type="button"
                         disabled={
                           isUploadingVault ||
-                          outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES
+                          outcome.result.encryptedData.byteLength > limits.serverUploadBytes
                         }
                         onClick={handleSaveToVault}
                         className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-2"
@@ -743,8 +773,8 @@ const StudioEncryptPage: React.FC = () => {
                         <CloudArrowUpIcon className="h-4 w-4" />
                         {isUploadingVault
                           ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
-                          : outcome.result.encryptedData.byteLength > MAX_VAULT_UPLOAD_BYTES
-                            ? t('Exceeds 100 MB Vault Limit (Download .zkenc above)', 'Vượt quá giới hạn 100 MB của Vault (Tải .zkenc ở trên)')
+                          : outcome.result.encryptedData.byteLength > limits.serverUploadBytes
+                            ? t(`Exceeds ${vaultLimitLabel} Vault limit`, `Vượt quá giới hạn ${vaultLimitLabel} của Vault`)
                             : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Self-Hosted Vault')}
                       </button>
                     </div>

@@ -1,12 +1,78 @@
 # app/core/config.py
 # Đọc biến môi trường và xác thực cấu hình bằng Pydantic v2 Settings
 
+import ctypes
 import logging
-from typing import List, Optional
+import os
+import shutil
+import sys
+from typing import List, Optional, Tuple
 
 from dotenv import load_dotenv
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _detect_host_ram_and_disk_gb(storage_path: str = ".") -> Tuple[float, float]:
+    """Detect real host RAM (GB) and free disk space (GB) without extra dependencies."""
+    ram_gb = 4.0
+    try:
+        if sys.platform == "win32":
+            class _MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+            stat = _MEMORYSTATUSEX()
+            stat.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                ram_gb = stat.ullTotalPhys / (1024 ** 3)
+        elif os.path.exists("/proc/meminfo"):
+            with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("MemTotal:"):
+                        kb = int(line.split()[1])
+                        ram_gb = kb / (1024 ** 2)
+                        break
+        elif hasattr(os, "sysconf"):
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if pages > 0 and page_size > 0:
+                ram_gb = (pages * page_size) / (1024 ** 3)
+    except Exception:
+        ram_gb = 4.0
+
+    free_disk_gb = 10.0
+    try:
+        probe_dir = storage_path if os.path.exists(storage_path) else "."
+        free_disk_gb = shutil.disk_usage(probe_dir).free / (1024 ** 3)
+    except Exception:
+        free_disk_gb = 10.0
+
+    return round(ram_gb, 2), round(free_disk_gb, 2)
+
+
+def _compute_adaptive_upload_limit_bytes(ram_gb: float, free_disk_gb: float) -> int:
+    """Compute a safe server upload ceiling based on measured RAM and free disk."""
+    if ram_gb <= 2.5:
+        ram_cap_mb = 100
+    elif ram_gb <= 4.5:
+        ram_cap_mb = 250
+    elif ram_gb <= 8.5:
+        ram_cap_mb = 500
+    else:
+        ram_cap_mb = 1024
+
+    disk_cap_mb = max(50, int(free_disk_gb * 1024 * 0.25))
+    effective_mb = max(50, min(ram_cap_mb, disk_cap_mb))
+    return effective_mb * 1024 * 1024
 
 load_dotenv()
 
@@ -76,8 +142,10 @@ class Settings(BaseSettings):
         ]
     )
 
-    # Upload file
-    MAX_FILE_SIZE: int = 100 * 1024 * 1024  # 100MB
+    # Upload file: 0 = auto-detect from host RAM & free disk space (override via MAX_FILE_SIZE env)
+    MAX_FILE_SIZE: int = 0
+    HOST_RAM_GB: float = 0.0
+    FREE_DISK_GB: float = 0.0
     ALLOWED_EXTENSIONS: List[str] = Field(
         default_factory=lambda: [
             ".pdf", ".doc", ".docx", ".txt", ".jpg", ".jpeg", ".png", ".zip", ".rar",
@@ -119,6 +187,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_security_settings(self) -> "Settings":
+        ram_gb, free_disk_gb = _detect_host_ram_and_disk_gb(self.LOCAL_STORAGE_PATH)
+        self.HOST_RAM_GB = ram_gb
+        self.FREE_DISK_GB = free_disk_gb
+        if self.MAX_FILE_SIZE <= 0:
+            self.MAX_FILE_SIZE = _compute_adaptive_upload_limit_bytes(ram_gb, free_disk_gb)
+
         if self.HCAPTCHA_SECRET_KEY in {"", "<CHANGE_ME>"}:
             self.HCAPTCHA_ENABLED = False
 

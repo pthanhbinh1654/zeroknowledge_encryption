@@ -41,17 +41,20 @@ test.describe('Zero-Knowledge Secure Handoff Real Browser E2E Flows', () => {
     await offlinePage.locator('#btn').click();
     await expect(offlinePage.locator('#status')).toContainText('Wrong password');
 
-    // Right password unlocks and triggers local file download matching byte-for-byte
-    const recoverDlPromise = offlinePage.waitForEvent('download');
+    // Right password unlocks & reveals Download button (NO surprise auto-download!)
     await offlinePage.locator('#pw').fill('Offline-Vault-Pass!2026');
     await offlinePage.locator('#btn').click();
+    await expect(offlinePage.locator('#status')).toContainText('Unlocked & verified');
+    await expect(offlinePage.locator('#dl-btn')).toBeVisible();
+
+    const recoverDlPromise = offlinePage.waitForEvent('download');
+    await offlinePage.locator('#dl-btn').click();
     const recoverDl = await recoverDlPromise;
     const recoveredPath = testInfo.outputPath(
       `recovered-${path.basename(recoverDl.suggestedFilename())}`
     );
     await recoverDl.saveAs(recoveredPath);
 
-    await expect(offlinePage.locator('#status')).toContainText('Unlocked & SHA-256 verified');
     expect(await fs.readFile(recoveredPath, 'utf8')).toBe(originalContent);
     await offlinePage.close();
   });
@@ -127,8 +130,12 @@ test.describe('Zero-Knowledge Secure Handoff Real Browser E2E Flows', () => {
     await expect(inbox).toContainText('alice-id-scan.txt');
     await expect(inbox).toContainText('From Alice');
 
-    const dlPromise = page.waitForEvent('download');
+    // Decrypt first (NO auto-download), then explicitly click Download button
     await inbox.locator('[data-testid^="decrypt-sub-"]').first().click();
+    const downloadSubBtn = inbox.locator('[data-testid^="download-sub-"]').first();
+    await expect(downloadSubBtn).toBeVisible();
+    const dlPromise = page.waitForEvent('download');
+    await downloadSubBtn.click();
     const dl = await dlPromise;
     const savedPath = testInfo.outputPath(`owner-decrypted-${dl.suggestedFilename()}`);
     await dl.saveAs(savedPath);

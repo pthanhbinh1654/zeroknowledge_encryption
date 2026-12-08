@@ -17,7 +17,11 @@ import {
   createSelfDecryptingHtml,
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
-import { APP_LIMITS } from '../config/limits';
+import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
 import {
   type BilingualMessage,
   msg,
@@ -25,11 +29,9 @@ import {
   toFriendlyError,
 } from '../utils/userFeedback';
 
-const MAX_OFFLINE_HTML_BYTES = APP_LIMITS.OFFLINE_HTML_MAX_BYTES;
-const RECOMMENDED_OFFLINE_BYTES = APP_LIMITS.OFFLINE_HTML_RECOMMENDED_BYTES;
-
 const OfflineVaultPage: React.FC = () => {
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -40,6 +42,31 @@ const OfflineVaultPage: React.FC = () => {
   const [passwordHint, setPasswordHint] = useState('');
   const [isBuilding, setIsBuilding] = useState(false);
   const [formError, setFormError] = useState<BilingualMessage | null>(null);
+
+  const offlineMaxLabel = formatLimitLabel(limits.offlineHtmlMaxMb);
+  const offlineRecLabel = formatLimitLabel(limits.offlineHtmlRecommendedMb);
+
+  const handleSelectFiles = (picked: File[]) => {
+    setFormError(null);
+    setGenerated(null);
+    if (picked.length === 0) {
+      setFiles([]);
+      return;
+    }
+    const sizeErr = validateFilesAgainstLimit(
+      picked,
+      limits.offlineHtmlMaxBytes,
+      limits.offlineHtmlMaxMb
+    );
+    if (sizeErr) {
+      setFiles([]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (folderInputRef.current) folderInputRef.current.value = '';
+      setFormError(sizeErr);
+      return;
+    }
+    setFiles(picked);
+  };
 
   const [generated, setGenerated] = useState<{
     html: string;
@@ -67,14 +94,13 @@ const OfflineVaultPage: React.FC = () => {
       setFormError(msg('Please select a file or folder first.', 'Vui lòng chọn tệp hoặc thư mục.'));
       return;
     }
-    const totalInputBytes = files.reduce((s, f) => s + f.size, 0);
-    if (totalInputBytes > MAX_OFFLINE_HTML_BYTES) {
-      setFormError(
-        msg(
-          `Exceeds the ${APP_LIMITS.OFFLINE_HTML_MAX_MB} MB limit. Use Encrypt (.zkenc) for larger files.`,
-          `Vượt quá giới hạn ${APP_LIMITS.OFFLINE_HTML_MAX_MB} MB. Hãy dùng Mã hóa (.zkenc) cho tệp lớn hơn.`
-        )
-      );
+    const sizeErr = validateFilesAgainstLimit(
+      files,
+      limits.offlineHtmlMaxBytes,
+      limits.offlineHtmlMaxMb
+    );
+    if (sizeErr) {
+      setFormError(sizeErr);
       return;
     }
     if (password.length < 4) {
@@ -140,8 +166,8 @@ const OfflineVaultPage: React.FC = () => {
         </h1>
         <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
           {t(
-            'Pack files into 1 .html · double-click offline forever · max 50 MB.',
-            'Đóng gói thành 1 file .html mở không cần mạng · tối đa 50 MB.'
+            `Pack files into 1 .html · double-click offline forever · max ${offlineMaxLabel} on this device.`,
+            `Đóng gói thành 1 file .html mở không cần mạng · tối đa ${offlineMaxLabel} trên máy này.`
           )}
         </p>
       </div>
@@ -180,10 +206,7 @@ const OfflineVaultPage: React.FC = () => {
           type="file"
           multiple
           className="hidden"
-          onChange={(e) => {
-            setFiles(Array.from(e.target.files || []));
-            setGenerated(null);
-          }}
+          onChange={(e) => handleSelectFiles(Array.from(e.target.files || []))}
         />
         <input
           ref={folderInputRef}
@@ -191,18 +214,14 @@ const OfflineVaultPage: React.FC = () => {
           multiple
           {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
           className="hidden"
-          onChange={(e) => {
-            setFiles(Array.from(e.target.files || []));
-            setGenerated(null);
-          }}
+          onChange={(e) => handleSelectFiles(Array.from(e.target.files || []))}
         />
 
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            setFiles(Array.from(e.dataTransfer.files || []));
-            setGenerated(null);
+            handleSelectFiles(Array.from(e.dataTransfer.files || []));
           }}
           onClick={() => fileInputRef.current?.click()}
           className="cursor-pointer rounded-xl border-2 border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 p-7 text-center transition-colors"
@@ -213,7 +232,10 @@ const OfflineVaultPage: React.FC = () => {
                 {t('Drop files here to lock into a self-decrypting .html vault', 'Kéo thả tệp vào đây để khóa thành file .html tự giải mã')}
               </p>
               <p className="text-xs text-secondary-500 mt-1">
-                {t('Recommended ≤ 25 MB · Max 50 MB', 'Khuyến nghị ≤ 25 MB · Tối đa 50 MB')}
+                {t(
+                  `Recommended ≤ ${offlineRecLabel} · Max ${offlineMaxLabel} (auto-measured)`,
+                  `Khuyến nghị ≤ ${offlineRecLabel} · Tối đa ${offlineMaxLabel} (tự đo theo máy)`
+                )}
               </p>
             </div>
           ) : (
@@ -222,11 +244,12 @@ const OfflineVaultPage: React.FC = () => {
                 {files.length === 1 ? files[0].name : `${files.length} files (auto-zipped)`} ·{' '}
                 {ZeroKnowledgeEncryption.formatFileSize(totalSelectedBytes)}
               </div>
-              {totalSelectedBytes > RECOMMENDED_OFFLINE_BYTES && (
+              {totalSelectedBytes > limits.offlineHtmlRecommendedBytes && (
                 <div className="text-xs text-amber-600 dark:text-amber-400">
-                  {totalSelectedBytes > MAX_OFFLINE_HTML_BYTES
-                    ? t('Exceeds 50 MB limit — please use Encrypt (.zkenc) instead.', 'Vượt giới hạn 50 MB — hãy dùng mục Mã hóa (.zkenc).')
-                    : t('Large HTML file (>25 MB) may take a few seconds to open in browser.', 'Tệp lớn (>25 MB) có thể mất vài giây khi mở trình duyệt.')}
+                  {t(
+                    `Large HTML file (>${offlineRecLabel}) may take a few seconds to open in browser.`,
+                    `Tệp lớn (>${offlineRecLabel}) có thể mất vài giây khi mở trình duyệt.`
+                  )}
                 </div>
               )}
             </div>

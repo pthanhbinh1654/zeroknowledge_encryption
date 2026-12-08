@@ -9,10 +9,13 @@ import {
 import { ZeroKnowledgeEncryption } from '../crypto';
 import { apiClient } from '../lib/api';
 import { useLanguage } from '../contexts/LanguageContext';
-import { APP_LIMITS } from '../config/limits';
+import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
 import {
   type BilingualMessage,
-  msg,
   resolveMsg,
   toFriendlyError,
 } from '../utils/userFeedback';
@@ -28,11 +31,10 @@ interface PublicRequestMeta {
   expires_at?: string;
 }
 
-const MAX_DROPZONE_FILE_BYTES = APP_LIMITS.SERVER_UPLOAD_BYTES;
-
 const SubmitDropzonePage: React.FC = () => {
   const { requestId } = useParams<{ requestId: string }>();
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [meta, setMeta] = useState<PublicRequestMeta | null>(null);
@@ -42,6 +44,28 @@ const SubmitDropzonePage: React.FC = () => {
   const [senderNote, setSenderNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedOk, setSubmittedOk] = useState(false);
+
+  const limitLabel = formatLimitLabel(limits.serverUploadMb);
+
+  const handleSelectFile = (picked: File | null) => {
+    setSubmitError(null);
+    if (!picked) {
+      setFile(null);
+      return;
+    }
+    const sizeErr = validateFilesAgainstLimit(
+      [picked],
+      limits.serverUploadBytes,
+      limits.serverUploadMb
+    );
+    if (sizeErr) {
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setSubmitError(sizeErr);
+      return;
+    }
+    setFile(picked);
+  };
 
   useEffect(() => {
     let active = true;
@@ -67,13 +91,13 @@ const SubmitDropzonePage: React.FC = () => {
     if (!meta || !file || !requestId) return;
     setSubmitError(null);
 
-    if (file.size > MAX_DROPZONE_FILE_BYTES) {
-      setSubmitError(
-        msg(
-          `File exceeds the ${APP_LIMITS.SERVER_UPLOAD_MB} MB limit. Please choose a smaller file.`,
-          `Tệp vượt quá giới hạn ${APP_LIMITS.SERVER_UPLOAD_MB} MB. Vui lòng chọn tệp nhỏ hơn.`
-        )
-      );
+    const sizeErr = validateFilesAgainstLimit(
+      [file],
+      limits.serverUploadBytes,
+      limits.serverUploadMb
+    );
+    if (sizeErr) {
+      setSubmitError(sizeErr);
       return;
     }
 
@@ -179,13 +203,13 @@ const SubmitDropzonePage: React.FC = () => {
             data-testid="dropzone-file-input"
             type="file"
             className="hidden"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
+            onChange={(e) => handleSelectFile(e.target.files?.[0] || null)}
           />
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              setFile(e.dataTransfer.files?.[0] || null);
+              handleSelectFile(e.dataTransfer.files?.[0] || null);
             }}
             onClick={() => fileInputRef.current?.click()}
             className="cursor-pointer rounded-xl border-2 border-dashed border-secondary-300 dark:border-secondary-700 hover:border-primary-500 p-8 text-center transition-colors"
@@ -205,8 +229,8 @@ const SubmitDropzonePage: React.FC = () => {
                 </p>
                 <p className="text-xs text-secondary-500 mt-1">
                   {t(
-                    `Maximum 100 MB per file · ${meta.remaining_slots} slot(s) remaining`,
-                    `Tối đa 100 MB / tệp · Còn ${meta.remaining_slots} lượt gửi`
+                    `Max ${limitLabel} per file · ${meta.remaining_slots} slot(s) remaining`,
+                    `Tối đa ${limitLabel} / tệp · Còn ${meta.remaining_slots} lượt gửi`
                   )}
                 </p>
               </div>

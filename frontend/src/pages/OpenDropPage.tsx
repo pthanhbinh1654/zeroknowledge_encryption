@@ -152,9 +152,8 @@ const OpenDropPage: React.FC = () => {
 
       if (meta.is_text) {
         setRevealedText(new TextDecoder().decode(decrypted.plaintext));
-      } else {
-        triggerDownload(decrypted.plaintext, meta.filename, meta.content_type);
       }
+      // Do NOT auto-download: let user inspect verified status and click Download explicitly
     } catch (err: any) {
       setUnlockError(
         meta.has_pin
@@ -259,7 +258,7 @@ const OpenDropPage: React.FC = () => {
               ? t('Decrypting locally...', 'Đang giải mã trên trình duyệt...')
               : meta.is_text
                 ? t('Unlock & Reveal Secret', 'Mở khóa & Xem nội dung mật')
-                : t('Unlock & Download File', 'Mở khóa & Tải tệp gốc')}
+                : t('Unlock File', 'Mở khóa tệp')}
           </button>
         </form>
       ) : (
@@ -306,11 +305,12 @@ const OpenDropPage: React.FC = () => {
           ) : (
             <button
               type="button"
+              data-testid="download-drop-file-btn"
               onClick={() => triggerDownload(downloadedBytes, meta.filename, meta.content_type)}
               className="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
             >
               <ArrowDownTrayIcon className="h-4 w-4" />
-              {t('Download File Again', 'Tải lại tệp gốc')}
+              {t('Download File', 'Tải tệp gốc')}
             </button>
           )}
         </div>
