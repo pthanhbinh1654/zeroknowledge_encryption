@@ -135,7 +135,7 @@ const StudioEncryptPage: React.FC = () => {
         )
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Key generation failed');
+      toast.error(resolveMsg(toFriendlyError(err, 'key'), lang));
     }
   };
 

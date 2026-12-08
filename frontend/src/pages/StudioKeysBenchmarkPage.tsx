@@ -16,12 +16,23 @@ import {
   type PqcBenchmarkReport,
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
-import { resolveMsg, toFriendlyError } from '../utils/userFeedback';
+import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
+import {
+  type BilingualMessage,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 type AnyKeyAlgorithm = 'Kyber1024' | 'X25519' | 'Dilithium3' | 'Dilithium5' | 'Ed25519';
 
 const StudioKeysBenchmarkPage: React.FC = () => {
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
+  const [signFileError, setSignFileError] = useState<BilingualMessage | null>(null);
 
   // Key Generator state
   const [keyAlgo, setKeyAlgo] = useState<AnyKeyAlgorithm>('Kyber1024');
@@ -122,7 +133,7 @@ const StudioKeysBenchmarkPage: React.FC = () => {
       }
       toast.success(t(`Generated ${keyAlgo} keypair`, `Đã tạo cặp khóa ${keyAlgo}`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Key generation failed');
+      toast.error(resolveMsg(toFriendlyError(err, 'key'), lang));
     } finally {
       setIsGenerating(false);
     }
@@ -403,17 +414,46 @@ const StudioKeysBenchmarkPage: React.FC = () => {
 
           <div className="space-y-1">
             <label className="block text-xs font-semibold text-secondary-700 dark:text-secondary-300">
-              {t('File to Sign or Verify', 'Chọn tệp cần Ký hoặc Xác minh')}
+              {t(
+                `File to Sign or Verify (up to ${formatLimitLabel(limits.localEncryptMaxMb)})`,
+                `Chọn tệp cần Ký hoặc Xác minh (tối đa ${formatLimitLabel(limits.localEncryptMaxMb)})`
+              )}
             </label>
             <input
               type="file"
               data-testid="sign-file-input"
               onChange={(e) => {
-                setSignFile(e.target.files?.[0] || null);
+                const picked = e.target.files?.[0] || null;
                 setVerifyStatus(null);
+                if (!picked) {
+                  setSignFile(null);
+                  setSignFileError(null);
+                  return;
+                }
+                const limitError = validateFilesAgainstLimit(
+                  [picked],
+                  limits.localEncryptMaxBytes,
+                  limits.localEncryptMaxMb
+                );
+                if (limitError) {
+                  setSignFile(null);
+                  setSignFileError(limitError);
+                  e.target.value = '';
+                  return;
+                }
+                setSignFileError(null);
+                setSignFile(picked);
               }}
               className="block w-full text-xs text-secondary-600 dark:text-secondary-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-secondary-100 dark:file:bg-secondary-800 file:font-semibold"
             />
+            {signFileError && (
+              <p
+                data-testid="sign-file-error"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
+                {resolveMsg(signFileError, lang)}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

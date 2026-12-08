@@ -37,7 +37,7 @@ Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thu
 
 **Hạn chế hiện tại:**
 - Khởi nguồn từ dự án nghiên cứu học thuật và **chưa qua kiểm toán mật mã độc lập** bởi bên thứ ba.
-- Giới hạn dung lượng phía trình duyệt để đảm bảo ổn định RAM: `100 MB` cho Vault / Gửi Mật / Hộp thư nhận, `50 MB` (khuyến nghị `≤ 25 MB`) cho `.locked.html`, và `500 MB` cho mã hóa `.zkenc` cục bộ (streaming multi-GB qua Web Worker + File System Access API nằm trong lộ trình tiếp theo).
+- **Giới hạn dung lượng đo động theo cấu hình máy thật** (tự đo RAM vật lý + ổ đĩa trống qua `GET /api/limits` kết hợp RAM trình duyệt, lấy `min(máy khách, máy chủ)` và chặn ngay lúc chọn/kéo-thả tệp): trên máy cấu hình tốt đạt tối đa `500 MB` cho Vault / Gửi Mật / Hộp thư nhận, `100 MB` (khuyến nghị `≤ 50 MB`) cho `.locked.html`, và `1 GB` cho `.zkenc` cục bộ — đồng thời tự hạ trần an toàn (`100 MB / 25 MB / 250 MB`) trên máy RAM yếu. Mọi luồng giải mã đều xác thực toàn vẹn trong bộ nhớ trước và **chỉ tải xuống khi người dùng bấm nút Tải**.
 - Email thông báo/OTP thực tế chỉ gửi khi server self-hosted cấu hình `SMTP_SERVER` / `SMTP_USERNAME` (mặc định tắt ở môi trường cục bộ và hiển thị mã OTP điền nhanh khi test).
 
 ---

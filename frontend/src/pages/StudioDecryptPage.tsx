@@ -17,6 +17,11 @@ import {
 } from '../crypto';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  formatLimitLabel,
+  useAppLimits,
+  validateFilesAgainstLimit,
+} from '../config/limits';
+import {
   type BilingualMessage,
   msg,
   resolveMsg,
@@ -25,6 +30,7 @@ import {
 
 const StudioDecryptPage: React.FC = () => {
   const { lang, t } = useLanguage();
+  const limits = useAppLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [rawBytes, setRawBytes] = useState<Uint8Array | null>(null);
@@ -46,6 +52,18 @@ const StudioDecryptPage: React.FC = () => {
     setDecrypted(null);
     setInspectError(null);
     setDecryptError(null);
+    const limitError = validateFilesAgainstLimit(
+      [file],
+      limits.localEncryptMaxBytes,
+      limits.localEncryptMaxMb
+    );
+    if (limitError) {
+      setRawBytes(null);
+      setInspection(null);
+      setInspectError(limitError);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const info = inspectZkenc(bytes);
@@ -130,7 +148,10 @@ const StudioDecryptPage: React.FC = () => {
           {t('Decrypt & Inspect (.zkenc)', 'Giải mã & Kiểm tra (.zkenc)')}
         </h1>
         <p className="text-xs sm:text-sm text-secondary-500 dark:text-secondary-400 mt-0.5">
-          {t('Drop a .zkenc file to inspect header and decrypt locally.', 'Kéo thả tệp .zkenc để đọc header và giải mã tại máy.')}
+          {t(
+            `Drop a .zkenc file to inspect header and decrypt locally (up to ${formatLimitLabel(limits.localEncryptMaxMb)}).`,
+            `Kéo thả tệp .zkenc để đọc header và giải mã tại máy (tối đa ${formatLimitLabel(limits.localEncryptMaxMb)}).`
+          )}
         </p>
       </div>
 

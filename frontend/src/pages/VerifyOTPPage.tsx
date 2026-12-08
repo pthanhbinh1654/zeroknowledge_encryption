@@ -9,17 +9,25 @@ import {
   ArrowLeftIcon
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import ApiClient from '../lib/api';
 import clsx from 'clsx';
 import ThemeToggle from '../components/ThemeToggle';
+import {
+  type BilingualMessage,
+  msg,
+  resolveMsg,
+  toFriendlyError,
+} from '../utils/userFeedback';
 
 const VerifyOTPPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { verifyOTP } = useAuth();
+  const { lang, t } = useLanguage();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BilingualMessage | null>(null);
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -88,7 +96,7 @@ const VerifyOTPPage: React.FC = () => {
     const otpString = otp.join('');
     
     if (otpString.length !== 6) {
-      setError('Vui lòng nhập đầy đủ 6 số OTP');
+      setError(msg('Please enter all 6 OTP digits.', 'Vui lòng nhập đầy đủ 6 số OTP.'));
       return;
     }
 
@@ -96,13 +104,9 @@ const VerifyOTPPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
 
-      // Xác thực OTP
-
       await verifyOTP(email, otpString, { purpose: purpose || 'login', password });
 
-      // If we reach here, verification was successful
       setIsSuccess(true);
-      toast.success('Xác thực OTP thành công!');
 
       // Nếu là OTP đăng nhập thì quay về trang đăng nhập để hoàn tất flow
       if ((purpose || 'login') === 'login') {
@@ -116,28 +120,8 @@ const VerifyOTPPage: React.FC = () => {
         }, 800);
       }
 
-    } catch (error: any) {
-      console.error('OTP verification error:', error);
-      
-      let errorMessage = 'Xác thực OTP thất bại';
-      
-      // Xử lý các loại lỗi cụ thể
-      if (error.response?.status === 401) {
-        errorMessage = 'Mã OTP không chính xác';
-      } else if (error.response?.status === 422) {
-        errorMessage = 'Mã OTP không hợp lệ';
-      } else if (error.response?.status === 429) {
-        errorMessage = 'Quá nhiều lần thử. Vui lòng thử lại sau';
-      } else if (error.response?.data?.detail) {
-        errorMessage = error.response.data.detail;
-      } else if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-      
-      setError(errorMessage);
-      toast.error(errorMessage);
+    } catch (err: unknown) {
+      setError(toFriendlyError(err, 'auth'));
     } finally {
       setIsLoading(false);
     }
@@ -158,34 +142,16 @@ const VerifyOTPPage: React.FC = () => {
         setCountdown(60);
         setCanResend(false);
         setOtp(['', '', '', '', '', '']);
-        toast.success('OTP đã được gửi lại!');
+        toast.success(t('A new OTP has been sent!', 'Mã OTP mới đã được gửi lại!'));
         if (response.development_otp) {
-          toast("DEV OTP: " + response.development_otp);
+          toast(`OTP: ${response.development_otp}`);
         }
       } else {
-        setError('Không thể gửi lại OTP');
-        toast.error('Không thể gửi lại OTP');
+        setError(msg('Could not resend the OTP. Please try again.', 'Không thể gửi lại mã OTP. Vui lòng thử lại.'));
       }
 
-    } catch (error: any) {
-      console.error('Resend OTP error:', error);
-      
-      let errorMessage = 'Không thể gửi lại OTP';
-      
-      if (error.response?.status === 404) {
-        errorMessage = 'Email không tồn tại trong hệ thống';
-      } else if (error.response?.status === 429) {
-        errorMessage = 'Quá nhiều lần thử. Vui lòng thử lại sau';
-      } else if (error.response?.data?.detail) {
-        errorMessage = error.response.data.detail;
-      } else if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-      
-      setError(errorMessage);
-      toast.error(errorMessage);
+    } catch (err: unknown) {
+      setError(toFriendlyError(err, 'auth'));
     } finally {
       setIsLoading(false);
     }
@@ -206,14 +172,14 @@ const VerifyOTPPage: React.FC = () => {
             <KeyIcon className="h-8 w-8 text-blue-600 dark:text-blue-400" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            Xác thực OTP
+            {t('Verify OTP', 'Xác thực OTP')}
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            Nhập mã 6 số đã được gửi đến <strong>{email}</strong>
+            {t('Enter the 6-digit code sent to ', 'Nhập mã 6 số đã được gửi đến ')}<strong>{email}</strong>
           </p>
           {devOtp && (
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-              DEV OTP: <span className="font-mono">{devOtp}</span>
+              {t('Quick code', 'Mã thử nhanh')}: <span className="font-mono">{devOtp}</span>
             </p>
           )}
         </div>
@@ -224,7 +190,7 @@ const VerifyOTPPage: React.FC = () => {
             {/* OTP Input */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-4">
-                Mã xác thực (6 số)
+                {t('Verification code (6 digits)', 'Mã xác thực (6 số)')}
               </label>
               <div className="flex justify-between gap-2">
                 {otp.map((digit, index) => (
@@ -257,7 +223,7 @@ const VerifyOTPPage: React.FC = () => {
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
                 <div className="flex items-center">
                   <XCircleIcon className="h-5 w-5 text-red-500 mr-2 flex-shrink-0" />
-                  <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                  <p className="text-sm text-red-600 dark:text-red-400">{resolveMsg(error, lang)}</p>
                 </div>
               </div>
             )}
@@ -268,7 +234,7 @@ const VerifyOTPPage: React.FC = () => {
                 <div className="flex items-center">
                   <CheckCircleIcon className="h-5 w-5 text-green-500 mr-2 flex-shrink-0" />
                   <p className="text-sm text-green-600 dark:text-green-400">
-                    Xác thực thành công! Đang chuyển hướng...
+                    {t('Verified! Redirecting...', 'Xác thực thành công! Đang chuyển hướng...')}
                   </p>
                 </div>
               </div>
@@ -289,15 +255,15 @@ const VerifyOTPPage: React.FC = () => {
               {isLoading ? (
                 <div className="flex items-center justify-center">
                   <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                  Đang xác thực...
+                  {t('Verifying...', 'Đang xác thực...')}
                 </div>
               ) : isSuccess ? (
                 <div className="flex items-center justify-center">
                   <CheckCircleIcon className="h-5 w-5 mr-2" />
-                  Xác thực thành công
+                  {t('Verified', 'Xác thực thành công')}
                 </div>
               ) : (
-                'Xác thực OTP'
+                t('Verify OTP', 'Xác thực OTP')
               )}
             </button>
 
@@ -315,7 +281,9 @@ const VerifyOTPPage: React.FC = () => {
                 )}
               >
                 <ArrowPathIcon className="h-4 w-4 mr-2" />
-                {canResend ? 'Gửi lại OTP' : `Gửi lại sau ${countdown}s`}
+                {canResend
+                  ? t('Resend OTP', 'Gửi lại OTP')
+                  : t(`Resend in ${countdown}s`, `Gửi lại sau ${countdown}s`)}
               </button>
             </div>
 
@@ -327,7 +295,7 @@ const VerifyOTPPage: React.FC = () => {
                 className="inline-flex items-center text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-200"
               >
                 <ArrowLeftIcon className="h-4 w-4 mr-2" />
-                Quay lại đăng nhập
+                {t('Back to Sign In', 'Quay lại đăng nhập')}
               </button>
             </div>
           </form>
