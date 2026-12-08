@@ -58,6 +58,9 @@ export default defineConfig({
         SQLITE_DB_PATH: path.join(e2eTmpDir, 'e2e_handoff.db'),
         LOCAL_STORAGE_DIR: path.join(e2eTmpDir, 'e2e_storage'),
         TESTING: 'false',
+        // Isolate E2E runs from any developer's local backend/.env SMTP credentials
+        SMTP_USERNAME: '',
+        SMTP_PASSWORD: '',
       },
     },
     {

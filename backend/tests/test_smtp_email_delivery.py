@@ -269,11 +269,16 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
     assert step1_data["require_otp"] is True
     assert step1_data["development_otp"] is None  # Never leak OTP when SMTP is active!
 
-    # Extract the real 6-digit OTP from the delivered SMTP email
+    # Extract the real 6-digit OTP from the delivered SMTP email & verify RFC 5322 anti-spam headers
     assert len(local_smtp.messages) == 1
+    raw_otp_mime = email.message_from_string(local_smtp.messages[0]["raw"])
+    assert raw_otp_mime["Date"]
+    assert raw_otp_mime["Message-ID"]
+    mime_types = [p.get_content_type() for p in raw_otp_mime.walk()]
+    assert "text/plain" in mime_types and "text/html" in mime_types
     otp_subj, otp_body = _decode_mime(local_smtp.messages[0]["raw"])
     assert "OTP Verification" in otp_subj
-    match = re.search(r"<strong>(\d{6})</strong>", otp_body)
+    match = re.search(r"<strong[^>]*>(\d{6})</strong>", otp_body)
     assert match is not None
     delivered_otp = match.group(1)
 
@@ -339,7 +344,7 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
     assert step1_muted.status_code == 200
     assert len(local_smtp.messages) == 1
     _, muted_otp_body = _decode_mime(local_smtp.messages[0]["raw"])
-    otp2 = re.search(r"<strong>(\d{6})</strong>", muted_otp_body).group(1)
+    otp2 = re.search(r"<strong[^>]*>(\d{6})</strong>", muted_otp_body).group(1)
 
     local_smtp.messages.clear()
     step2_muted = client.post(

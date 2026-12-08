@@ -20,6 +20,9 @@ os.environ.setdefault("TESTING", "true")
 os.environ.setdefault("ENVIRONMENT", "development")
 os.environ.setdefault("HCAPTCHA_ENABLED", "false")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-bytes-long-for-jwt")
+# Never let a developer's local backend/.env send real SMTP emails during pytest
+os.environ["SMTP_USERNAME"] = ""
+os.environ["SMTP_PASSWORD"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -367,6 +370,8 @@ def mock_env(monkeypatch: pytest.MonkeyPatch):
     settings.ENVIRONMENT = "development"
     settings.HCAPTCHA_ENABLED = False
     settings.RATE_LIMIT_ENABLED = False
+    settings.SMTP_USERNAME = None
+    settings.SMTP_PASSWORD = None
 
     fake_db = InMemoryDatabase()
     set_database_for_testing(fake_db)

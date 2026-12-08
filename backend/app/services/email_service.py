@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,34 @@ class EmailService:
             return notif.get("email_enabled", True) is not False
         return True
 
+    def _html_to_plain(self, html_content: str) -> str:
+        """Generate a clean plain-text fallback from HTML (avoids MIME_HTML_ONLY spam flags)."""
+        text = re.sub(r"(?i)<br\s*/?>", "\n", html_content)
+        text = re.sub(r"(?i)</(p|div|h1|h2|h3|li|tr)>", "\n", text)
+        text = re.sub(r"(?i)<li[^>]*>", "- ", text)
+        text = re.sub(r"<[^>]+>", "", text)
+        text = html.unescape(text)
+        lines = [line.strip() for line in text.splitlines()]
+        return "\n".join(line for line in lines if line)
+
+    def _wrap_html(self, title: str, body_inner: str) -> str:
+        safe_title = html.escape(title)
+        return (
+            "<!DOCTYPE html>"
+            '<html lang="vi">'
+            "<head>"
+            '<meta charset="utf-8" />'
+            '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+            f"<title>{safe_title}</title>"
+            "</head>"
+            '<body style="margin:0;padding:24px;background:#f8fafc;color:#0f172a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;">'
+            '<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">'
+            f"{body_inner}"
+            '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0 12px;" />'
+            '<p style="margin:0;font-size:12px;color:#64748b;">ZK-PQC Handoff · Zero-Knowledge Encryption</p>'
+            "</div></body></html>"
+        )
+
     def send_otp_email(
         self,
         to_email: str,
@@ -81,22 +109,33 @@ class EmailService:
         """Send OTP email."""
         from app.core.config import settings
 
+        purpose_labels = {
+            "registration": "Account Verification",
+            "login": "2FA Sign-In",
+            "password_reset": "Password Reset",
+            "verification": "Verification",
+        }
+        label = purpose_labels.get(purpose, purpose)
         safe_user = html.escape(username or "")
         safe_otp = html.escape(otp_code)
-        safe_purpose = html.escape(purpose)
-        subject = f"OTP Verification - {safe_purpose}"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>Zero Knowledge Encryption System</h2>
-            <p>Hello {safe_user},</p>
-            <p>Your OTP code is: <strong>{safe_otp}</strong></p>
-            <p>This code will expire in {settings.OTP_EXPIRE_MINUTES} minutes.</p>
-            <p>If you did not request this, please ignore this email.</p>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        safe_label = html.escape(label)
+        subject = f"OTP Verification ({safe_label}) — {safe_otp}"
+        body_inner = (
+            f'<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">{safe_label} Code</h2>'
+            f"<p>Hello {safe_user},</p>"
+            f'<p>Your 6-digit verification code is: <strong style="font-size:22px;letter-spacing:3px;color:#2563eb;">{safe_otp}</strong></p>'
+            f"<p>This code expires in {settings.OTP_EXPIRE_MINUTES} minutes.</p>"
+            '<p style="color:#64748b;font-size:13px;">If you did not request this code, you can safely ignore this email.</p>'
+        )
+        plain = (
+            f"Hello {username or ''},\n\n"
+            f"Your {label} verification code is: {otp_code}\n"
+            f"This code expires in {settings.OTP_EXPIRE_MINUTES} minutes.\n\n"
+            "If you did not request this code, you can safely ignore this email."
+        )
+        return self._send_email(
+            to_email, subject, self._wrap_html(subject, body_inner), plain_content=plain
+        )
 
     def send_welcome_email(self, to_email: str, username: str) -> bool:
         """Send welcome email."""
@@ -252,8 +291,14 @@ class EmailService:
         """
         return self._send_email(to_email, subject, html_content)
 
-    def _send_email(self, to_email: str, subject: str, html_content: str) -> bool:
-        """Send UTF-8 HTML email via SMTP (SSL 465 / STARTTLS / plain local relay)."""
+    def _send_email(
+        self,
+        to_email: str,
+        subject: str,
+        html_content: str,
+        plain_content: Optional[str] = None,
+    ) -> bool:
+        """Send RFC-5322 compliant UTF-8 multipart (plain + HTML) email via SMTP."""
         if not to_email or not self.is_configured():
             logger.debug(
                 "SMTP credentials not configured; skipping outbound email delivery"
@@ -261,12 +306,24 @@ class EmailService:
             return False
         cfg = self._cfg()
         try:
+            sender_domain = (
+                cfg["from_email"].split("@", 1)[1]
+                if "@" in cfg["from_email"]
+                else "localhost"
+            )
             message = MIMEMultipart("alternative")
             message["Subject"] = Header(subject, "utf-8")
             message["From"] = formataddr(
                 (str(Header(cfg["from_name"], "utf-8")), cfg["from_email"])
             )
             message["To"] = to_email
+            message["Reply-To"] = cfg["from_email"]
+            message["Date"] = formatdate(localtime=True)
+            message["Message-ID"] = make_msgid(domain=sender_domain)
+            message["X-Auto-Response-Suppress"] = "OOF, AutoReply"
+
+            plain_body = plain_content or self._html_to_plain(html_content)
+            message.attach(MIMEText(plain_body, "plain", "utf-8"))
             message.attach(MIMEText(html_content, "html", "utf-8"))
 
             context = ssl.create_default_context()
