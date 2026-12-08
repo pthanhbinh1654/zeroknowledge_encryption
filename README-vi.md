@@ -1,102 +1,67 @@
-# 🔐 ZK-PQC Handoff — Giao Nhận Tệp & Bí Mật Zero-Knowledge Kháng Lượng Tử
+# 🔐 ZK-PQC Handoff `v2.0` — Giao Nhận Tệp & Bí Mật Zero-Knowledge Kháng Lượng Tử
 
-> **Gửi link bí mật tự hủy (`.env`/API key), tạo link nhận tài liệu kín cho khách hàng, hoặc khóa tệp thành 1 file `.locked.html` mở offline vĩnh viễn — tất cả mã hóa 100% trên trình duyệt với chuẩn hậu lượng tử NIST (`ML-KEM-1024` FIPS 203 & `ML-DSA-65/87` FIPS 204) chạy âm thầm phía sau.** Không cần đăng nhập.
+> **Gửi link bí mật tự hủy (`.env`/API key), tạo hộp thư nhận nhiều tệp kín cho khách hàng, hoặc khóa tệp thành 1 file `.locked.html` mở offline vĩnh viễn — mã hóa 100% ngay trên trình duyệt theo chuẩn hậu lượng tử NIST (`ML-KEM-1024` FIPS 203 & `ML-DSA-65/87` FIPS 204).** Không cần đăng nhập.
 
-🇺🇸 [English](./README.md) · 📘 [Đặc tả mật mã (`.zkenc` v1)](./docs/CRYPTO_SPEC.md) · 🏗️ [Kiến trúc](./docs/ARCHITECTURE.md) · 🚀 [Tự triển khai](./docs/SELF_HOSTING.md)
+🇺🇸 [English](./README.md) · 🚀 [Cài đặt & Triển khai](./docs/SETUP.md) · 📖 [Hướng dẫn sử dụng (có ảnh)](./docs/USER_GUIDE.md) · 🏗️ [Kiến trúc & Stack](./docs/ARCHITECTURE.md) · 📘 [Đặc tả mật mã](./docs/CRYPTO_SPEC.md)
 
 [![CI](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml/badge.svg)](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml)
 [![NIST FIPS 203/204](https://img.shields.io/badge/PQC-ML--KEM--1024%20%2B%20ML--DSA--65%2F87-0ea5e9?style=flat-square)](docs/CRYPTO_SPEC.md)
 [![Zero-Knowledge](https://img.shields.io/badge/Zero--Knowledge-100%25%20Client--Side-10b981?style=flat-square)](docs/CRYPTO_SPEC.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
-![ZK-PQC Handoff Demo](./docs/demo.gif)
+![ZK-PQC Handoff v2.0 Demo](./docs/demo.gif)
 
 ---
 
-## Công cụ này giúp bạn giải quyết việc gì?
+## Mục Lục Tài Liệu (Chọn Đúng Phần Bạn Cần)
 
-Thay vì bắt người dùng sao chép chuỗi khóa Base64 hay tự chọn thuật toán phức tạp, **ZK-PQC Handoff** sắp xếp gọn thành **4 nhóm thanh bên theo đúng tác vụ** (*Giao nhận mật*, *Mã hóa tệp cục bộ*, *Công cụ Kháng lượng tử*, *Kho Vault & Tài khoản*) — giấu toàn bộ thông số kỹ thuật phức tạp cho tới khi bạn thực sự cần:
-
-| Luồng sử dụng | Tình huống thực tế hàng ngày | Cách Zero-Knowledge & PQC bảo vệ bạn |
-|---|---|---|
-| **📤 Gửi Mật (`/`)** | Gửi file `.env`, mật khẩu, SSH key, hợp đồng qua Zalo/Slack/Email mà không muốn lưu vết mãi mãi trong lịch sử chat | Mã hóa ngay trên trình duyệt trước khi tải lên (`AES-256-GCM`). Khóa giải mã chỉ nằm **sau dấu `#`** của `/s/<id>#<key>` (trình duyệt không bao giờ gửi phần `#` lên server). Hỗ trợ mã PIN bảo vệ kép + dấu chống giả mạo `ML-DSA-65`. Tự hủy bản mã (`410 Gone`) ngay sau 1 lượt mở. |
-| **📥 Nhận Tệp Kín (`/request`)** | Cần khách hàng, ứng viên hoặc đồng nghiệp gửi ảnh CCCD, giấy tờ thuế, hợp đồng ký tên an toàn | Bấm **Tạo Link Nhận** → trình duyệt tự sinh cặp khóa **`ML-KEM-1024` (NIST FIPS 203)**, chỉ đăng khóa công khai tại `/r/<id>`, giữ khóa bí mật tại máy bạn. Khách hàng chỉ cần kéo thả tệp, trình duyệt của họ tự mã hóa riêng cho bạn trước khi gửi lên. |
-| **🧳 Tệp Offline (`.locked.html`, `/offline`)** | Gửi email, chép USB, hoặc lưu trữ tài liệu nhạy cảm để người nhận mở được **không cần cài app, không cần server** | Đóng gói tệp (hoặc cả thư mục tự nén ZIP) + mật khẩu thành **1 file `.locked.html` duy nhất** có chính sách bảo mật `CSP: default-src 'none'` và Web Crypto API thuần (`PBKDF2-SHA256` 200k + `AES-256-GCM` + `SHA-256`). Nhấp đúp mở qua `file://` kể cả tắt mạng 10 năm sau. |
-| **🔬 Phòng Lab (`/lab`)** | Người dùng chuyên sâu, sinh viên & kỹ sư bảo mật kiểm tra `.zkenc v1`, ký số tệp, hoặc đo hiệu năng PQC | Đầy đủ công cụ mã hóa/giải mã `.zkenc v1`, sinh khóa `ML-KEM-1024`/`ML-DSA-65/87`, đo benchmark PQC trực tiếp trên CPU và kho lưu trữ Self-Hosted Vault (`/vault`). |
+| Tài liệu | Nội dung chi tiết |
+| :--- | :--- |
+| 🚀 **[Cài đặt & Tự triển khai (`docs/SETUP.md`)](./docs/SETUP.md)** | Chạy trực tiếp trên **Windows thuần (không cần WSL)**, macOS/Linux, chế độ 0-Backend, Docker 2 container, giới hạn động theo phần cứng và **cấu hình SMTP thật** (Gmail / Brevo / Resend) cho 2FA & thông báo email. |
+| 📖 **[Hướng dẫn sử dụng trực quan (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** | Hướng dẫn từng bước kèm **ảnh chụp màn hình thật bản v2.0**: Gửi bí mật + Lịch sử link, Hòm nhận nhiều tệp PQC, `.locked.html` song ngữ EN/VI, Mã hóa/Giải mã `.zkenc` + Nhập tệp khóa, Kho Vault & 2FA. |
+| 🏗️ **[Kiến trúc & Stack Công nghệ (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Bảng Stack chi tiết (React/Vite/Tailwind + FastAPI/SQLite/LocalBlob + `@noble/post-quantum`), sơ đồ Mermaid, ranh giới Zero-Knowledge & cơ chế đo cấu hình `/api/limits`. |
+| 📘 **[Đặc tả Mật mã & Bảo mật (`docs/CRYPTO_SPEC.md`)](./docs/CRYPTO_SPEC.md)** | Cấu trúc nhị phân `.zkenc v1`, chuẩn NIST FIPS 203/204, mô hình đe dọa và giới hạn trung thực. |
 
 ---
 
-## So sánh trung thực & Hạn chế
+## 4 Nhóm Tác Vụ Chính
 
-| Công cụ | Link tự hủy `#key` | Hộp thư nhận Kháng lượng tử (`/r/:id`) | File `.locked.html` mở offline 0-server | Chuẩn PQC NIST (`ML-KEM`/`ML-DSA`) | Tự vận hành (Self-Hosted) |
-|---|---|---|---|---|---|
-| **ZK-PQC Handoff (repo này)** | **Có** (+ PIN & dấu `ML-DSA-65`) | **Có** (`ML-KEM-1024` FIPS 203) | **Có** (`file://`, 0 server) | **Có** (`ML-KEM-1024`, `ML-DSA-65/87`) | **2 container** (Nginx + FastAPI/SQLite) |
+| Luồng sử dụng | Giải quyết việc gì hằng ngày? | Cơ chế Zero-Knowledge & PQC |
+| :--- | :--- | :--- |
+| **📤 Gửi Mật (`/`)** | Gửi `.env`, mật khẩu, API key, hợp đồng qua Zalo/Slack/Email không lưu vết | Mã hóa `AES-256-GCM` tại máy; khóa nằm **sau dấu `#`** (không gửi lên server); tùy chọn PIN + dấu `ML-DSA-65`; có **lịch sử link phiên** xem còn mấy lượt mở; nút Sao chép/Tải ghim ngay đầu trang. |
+| **📥 Nhận Tệp Kín (`/request`)** | Nhận ảnh CCCD, hồ sơ thuế, hợp đồng ký tên từ khách hàng | Tạo link `/r/<id>` gắn khóa công khai **`ML-KEM-1024`** tự sinh trên trình duyệt; khách thả **1 hoặc nhiều tệp cùng lúc**; giải mã và chỉ tải xuống khi bạn bấm nút. |
+| **🧳 Tệp Offline `.locked.html` (`/offline`)** | Gửi email, chép USB mở trực tiếp **không cần app, không cần mạng** | Đóng gói tệp hoặc thư mục (tự nén ZIP) thành 1 file `.locked.html` (`CSP: default-src 'none'`, Web Crypto thuần) **đồng bộ đúng tiếng Việt/Anh** theo web + nút đổi EN/VI offline. |
+| **🔬 Phòng Lab & Kho Vault (`/lab`)** | Kiểm tra `.zkenc v1`, ký số tệp, đo hiệu năng PQC, lưu kho tự host | Mã hóa/Giải mã `.zkenc v1` có **nhập tệp khóa từ máy**, sinh khóa & ký số `ML-DSA-65/87`, benchmark CPU trực tiếp và Kho Vault (`/vault`) lưu tới **500 MB** kèm 2FA + email thông báo. |
+
+---
+
+## So Sánh Trung Thực & Giới Hạn
+
+| Công cụ | Link tự hủy `#key` | Hòm nhận PQC (`/r/:id`) | `.locked.html` mở offline 0-server | Chuẩn PQC NIST (`ML-KEM`/`ML-DSA`) | Tự triển khai |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **ZK-PQC Handoff `v2.0`** | **Có** (+ PIN, dấu ký, lịch sử) | **Có** (nhiều tệp `ML-KEM-1024`) | **Có** (`file://`, song ngữ EN/VI) | **Có** (`ML-KEM-1024`, `ML-DSA-65/87`) | **2 container** hoặc SQLite thuần |
 | **Send** (`timvisee/send`) | Có | Không | Không | Không | Có (Node + Redis) |
-| **Hat.sh** (`sh-dv/hat.sh`) | Không | Không | Không (cần web app để giải mã) | Không | Tĩnh |
+| **Hat.sh** (`sh-dv/hat.sh`) | Không | Không | Không | Không | Tĩnh |
 | **age** (`FiloSottile/age`) | Không (CLI) | Không | Không | Hybrid `ML-KEM-768` (CLI) | Không áp dụng |
 
-**Hạn chế hiện tại:**
-- Khởi nguồn từ dự án nghiên cứu học thuật và **chưa qua kiểm toán mật mã độc lập** bởi bên thứ ba.
-- **Giới hạn dung lượng đo động theo cấu hình máy thật** (tự đo RAM vật lý + ổ đĩa trống qua `GET /api/limits` kết hợp RAM trình duyệt, lấy `min(máy khách, máy chủ)` và chặn ngay lúc chọn/kéo-thả tệp): trên máy cấu hình tốt đạt tối đa `500 MB` cho Vault / Gửi Mật / Hộp thư nhận, `100 MB` (khuyến nghị `≤ 50 MB`) cho `.locked.html`, và `1 GB` cho `.zkenc` cục bộ — đồng thời tự hạ trần an toàn (`100 MB / 25 MB / 250 MB`) trên máy RAM yếu. Mọi luồng giải mã đều xác thực toàn vẹn trong bộ nhớ trước và **chỉ tải xuống khi người dùng bấm nút Tải**.
-- Email thông báo/OTP thực tế chỉ gửi khi server self-hosted cấu hình `SMTP_SERVER` / `SMTP_USERNAME` (mặc định tắt ở môi trường cục bộ và hiển thị mã OTP điền nhanh khi test).
+- **Chưa kiểm toán mật mã bởi bên thứ ba:** Khởi nguồn từ dự án nghiên cứu & kỹ thuật, chưa có chứng nhận FIPS thương mại.
+- **Giới hạn dung lượng đo động theo máy thật (`GET /api/limits` + RAM trình duyệt):** Trên máy cấu hình tốt đạt **`500 MB`** cho Vault/Gửi mật/Hòm nhận, **`100 MB`** (`≤ 50 MB` khuyến nghị) cho `.locked.html`, **`1 GB`** cho `.zkenc` cục bộ — tự hạ trần an toàn trên máy RAM yếu.
+- **Nhánh phiên bản:** [`v1.0`](../../tree/v1.0) giữ nguyên bản gốc ban đầu; [`v2.0`](../../tree/v2.0) là bản nâng cấp toàn diện này.
 
 ---
 
-## Cài đặt & Chạy thử nhanh
-
-### Cách 1 — Chạy trực tiếp trên máy (Không cần Docker)
-
-Bật backend SQLite gọn nhẹ (Terminal 1):
+## Chạy Nhanh Trong 30 Giây
 
 ```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate   # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Bật giao diện web (Terminal 2):
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Mở **http://localhost:5173** — dùng ngay cả 3 luồng (`Gửi Mật`, `Nhận Tệp Kín`, `Tệp Offline (.html)`) và `Phòng Lab` không cần đăng nhập (nút đổi ngôn ngữ **EN / VI** ở góc trên phải).
-
-> 💡 **Chế độ 0-Backend:** Nếu chỉ bật `frontend` (`npm run dev`), chế độ **`Tệp Offline (.locked.html)`** và toàn bộ **`Phòng Lab`** (`.zkenc v1`, ký số PQC, benchmark) vẫn hoạt động 100% cục bộ không cần backend!
-
-### Cách 2 — Tự triển khai với Docker Compose (2 container: Nginx + FastAPI/SQLite)
-
-```bash
-git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+git clone -b v2.0 https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
 cd zeroknowledge_encryption
-docker compose up -d --build
+docker compose up -d --build   # -> http://localhost:3000
 ```
 
-Mở **http://localhost:3000** (API docs: **http://localhost:8000/docs**, health: **http://localhost:8000/health**). Muốn dùng MongoDB + MinIO S3: `DATABASE_BACKEND=mongodb STORAGE_BACKEND=minio docker compose --profile full-s3 up -d --build`. Xem thêm [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md).
+> Không dùng Docker / Không có WSL? Chạy trực tiếp bằng Python 3.10+ & Node 18+ trên Windows/macOS/Linux — xem chi tiết tại **[docs/SETUP.md](./docs/SETUP.md)**.
 
 ---
 
-## Kiểm thử & Xác minh
+## Đóng Góp & Giấy Phép
 
-```bash
-# Backend: Pytest (16 bài test gồm cả API /api/handoff tự hủy & cô lập Dropzone + SQLite thật trên đĩa)
-cd backend
-pytest -v
-
-# Frontend: ESLint (0 cảnh báo) + Vitest (10 bộ test, 67 test) + Build + 9 kịch bản Playwright E2E full-stack trên Chrome thật
-cd frontend
-npx eslint . --max-warnings=0
-npm run test:run
-npm run build
-npm run test:e2e
-```
-
----
-
-## Đóng góp & Giấy phép
-
-Hoan nghênh mọi đóng góp và rà soát bảo mật — xem [CONTRIBUTING.md](./CONTRIBUTING.md) và [CHANGELOG.md](./CHANGELOG.md). Phát hành theo [Giấy phép MIT](./LICENSE).
+Xem [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md) và [Giấy phép MIT](./LICENSE).

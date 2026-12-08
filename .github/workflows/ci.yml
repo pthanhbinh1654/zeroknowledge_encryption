@@ -2,9 +2,9 @@ name: CI — Lint, Test, Build & E2E
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "v2*"]
   pull_request:
-    branches: [main]
+    branches: [main, "v2*"]
 
 jobs:
   backend:
