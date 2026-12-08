@@ -2,7 +2,7 @@
 
 > **Gửi link bí mật tự hủy (`.env`/API key), tạo hộp thư nhận nhiều tệp kín cho khách hàng, hoặc khóa tệp thành 1 file `.locked.html` mở offline vĩnh viễn — mã hóa 100% ngay trên trình duyệt theo chuẩn hậu lượng tử NIST (`ML-KEM-1024` FIPS 203 & `ML-DSA-65/87` FIPS 204).** Không cần đăng nhập.
 
-🇺🇸 [English](./README.md) · 🚀 [Cài đặt & Triển khai](./docs/SETUP.md) · 📖 [Hướng dẫn sử dụng (có ảnh)](./docs/USER_GUIDE.md) · 🏗️ [Kiến trúc & Stack](./docs/ARCHITECTURE.md) · 📘 [Đặc tả mật mã](./docs/CRYPTO_SPEC.md)
+🇺🇸 [English](./README.md) · 🚀 [Cài đặt & Triển khai](./docs/SETUP-vi.md) · 📖 [Hướng dẫn sử dụng (có ảnh)](./docs/USER_GUIDE-vi.md) · 🏗️ [Kiến trúc & Stack](./docs/ARCHITECTURE-vi.md) · 📘 [Đặc tả mật mã](./docs/CRYPTO_SPEC-vi.md)
 
 [![CI](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml/badge.svg)](https://github.com/pthanhbinh1654/zeroknowledge_encryption/actions/workflows/ci.yml)
 [![NIST FIPS 203/204](https://img.shields.io/badge/PQC-ML--KEM--1024%20%2B%20ML--DSA--65%2F87-0ea5e9?style=flat-square)](docs/CRYPTO_SPEC.md)
@@ -17,10 +17,10 @@
 
 | Tài liệu | Nội dung chi tiết |
 | :--- | :--- |
-| 🚀 **[Cài đặt & Tự triển khai (`docs/SETUP.md`)](./docs/SETUP.md)** | Chạy trực tiếp trên **Windows thuần (không cần WSL)**, macOS/Linux, chế độ 0-Backend, Docker 2 container, giới hạn động theo phần cứng và **cấu hình SMTP thật** (Gmail / Brevo / Resend) cho 2FA & thông báo email. |
-| 📖 **[Hướng dẫn sử dụng trực quan (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** | Hướng dẫn từng bước kèm **ảnh chụp màn hình thật bản v2.0**: Gửi bí mật + Lịch sử link, Hòm nhận nhiều tệp PQC, `.locked.html` song ngữ EN/VI, Mã hóa/Giải mã `.zkenc` + Nhập tệp khóa, Kho Vault & 2FA. |
-| 🏗️ **[Kiến trúc & Stack Công nghệ (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** | Bảng Stack chi tiết (React/Vite/Tailwind + FastAPI/SQLite/LocalBlob + `@noble/post-quantum`), sơ đồ Mermaid, ranh giới Zero-Knowledge & cơ chế đo cấu hình `/api/limits`. |
-| 📘 **[Đặc tả Mật mã & Bảo mật (`docs/CRYPTO_SPEC.md`)](./docs/CRYPTO_SPEC.md)** | Cấu trúc nhị phân `.zkenc v1`, chuẩn NIST FIPS 203/204, mô hình đe dọa và giới hạn trung thực. |
+| 🚀 **[Cài đặt & Tự triển khai (`docs/SETUP-vi.md`)](./docs/SETUP-vi.md)** | Chạy trực tiếp trên **Windows thuần (không cần WSL)**, macOS/Linux, chế độ 0-Backend, Docker 2 container, giới hạn động theo phần cứng và **cấu hình SMTP thật** (Gmail / Brevo / Resend) cho 2FA & thông báo email. |
+| 📖 **[Hướng dẫn sử dụng trực quan (`docs/USER_GUIDE-vi.md`)](./docs/USER_GUIDE-vi.md)** | Hướng dẫn từng bước kèm **ảnh chụp màn hình thật bản v2.0**: Gửi bí mật + Lịch sử link, Hòm nhận nhiều tệp PQC, `.locked.html` song ngữ EN/VI, Mã hóa/Giải mã `.zkenc` + Nhập tệp khóa, Kho Vault & 2FA. |
+| 🏗️ **[Kiến trúc & Stack Công nghệ (`docs/ARCHITECTURE-vi.md`)](./docs/ARCHITECTURE-vi.md)** | Bảng Stack chi tiết (React/Vite/Tailwind + FastAPI/SQLite/LocalBlob + `@noble/post-quantum`), sơ đồ Mermaid, ranh giới Zero-Knowledge & cơ chế đo cấu hình `/api/limits`. |
+| 📘 **[Đặc tả Mật mã & Bảo mật (`docs/CRYPTO_SPEC-vi.md`)](./docs/CRYPTO_SPEC-vi.md)** | Cấu trúc nhị phân `.zkenc v1`, chuẩn NIST FIPS 203/204, mô hình đe dọa và giới hạn trung thực. |
 
 ---
 
@@ -58,7 +58,7 @@ cd zeroknowledge_encryption
 docker compose up -d --build   # -> http://localhost:3000
 ```
 
-> Không dùng Docker / Không có WSL? Chạy trực tiếp bằng Python 3.10+ & Node 18+ trên Windows/macOS/Linux — xem chi tiết tại **[docs/SETUP.md](./docs/SETUP.md)**.
+> Không dùng Docker / Không có WSL? Chạy trực tiếp bằng Python 3.10+ & Node 18+ trên Windows/macOS/Linux — xem chi tiết tại **[docs/SETUP-vi.md](./docs/SETUP-vi.md)**.
 
 ---
 

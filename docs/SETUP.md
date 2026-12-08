@@ -1,6 +1,6 @@
 # 🚀 Setup, Installation & Self-Hosting Guide
 
-← [Back to README](../README.md) · 🇻🇳 [README Tiếng Việt](../README-vi.md) · 📖 [User Guide](./USER_GUIDE.md) · 🏗️ [Architecture](./ARCHITECTURE.md)
+← [Back to README](../README.md) · 🇻🇳 [Tiếng Việt](./SETUP-vi.md) · 📖 [User Guide](./USER_GUIDE.md) · 🏗️ [Architecture](./ARCHITECTURE.md)
 
 ZK-PQC Handoff `v2.0` runs natively on **Windows (no WSL required)**, **macOS**, **Linux**, or **Docker**. By default it uses embedded **SQLite (WAL)** + **Local Encrypted Blob Storage** — zero external database or S3 containers needed.
 

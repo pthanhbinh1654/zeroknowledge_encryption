@@ -1,6 +1,6 @@
 # 🏗️ System Architecture & Technology Stack (`v2.0`)
 
-← [Back to README](../README.md) · 🇻🇳 [README Tiếng Việt](../README-vi.md) · 🚀 [Setup Guide](./SETUP.md) · 📘 [Crypto Spec](./CRYPTO_SPEC.md)
+← [Back to README](../README.md) · 🇻🇳 [Tiếng Việt](./ARCHITECTURE-vi.md) · 🚀 [Setup Guide](./SETUP.md) · 📘 [Crypto Spec](./CRYPTO_SPEC.md)
 
 ZK-PQC Handoff `v2.0` is built on a **Zero-Knowledge Blind-Server architecture**: every cryptographic operation executes inside the user's browser, while the optional FastAPI backend handles only opaque ciphertexts, atomic burn-after-reading counters, and account/SMTP workflows.
 

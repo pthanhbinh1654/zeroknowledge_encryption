@@ -1,6 +1,6 @@
 # 📖 Visual User Guide (`v2.0`)
 
-← [Back to README](../README.md) · 🇻🇳 [README Tiếng Việt](../README-vi.md) · 🚀 [Setup Guide](./SETUP.md) · 🏗️ [Architecture](./ARCHITECTURE.md)
+← [Back to README](../README.md) · 🇻🇳 [Tiếng Việt](./USER_GUIDE-vi.md) · 🚀 [Setup Guide](./SETUP.md) · 🏗️ [Architecture](./ARCHITECTURE.md)
 
 Every workflow runs **100% client-side encryption** in your browser. All pages support instant **EN / VI** language switching and **Light / Dark** mode from the top-right header, and **never auto-download files after decryption** — integrity is verified first, then you explicitly click **Download**.
 

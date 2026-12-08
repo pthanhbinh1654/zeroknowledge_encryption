@@ -1,5 +1,7 @@
 # Cryptographic Specification (`.zkenc` v1)
 
+← [Back to README](../README.md) · 🇻🇳 [Tiếng Việt](./CRYPTO_SPEC-vi.md) · 🏗️ [Architecture](./ARCHITECTURE.md) · 🚀 [Setup](./SETUP.md)
+
 This document specifies the client-side cryptographic primitives, key derivation, authenticated key wrapping, detached digital signatures, and the `.zkenc` v1 binary container format implemented in `frontend/src/crypto/`.
 
 ---
