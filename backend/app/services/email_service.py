@@ -52,24 +52,23 @@ class EmailService:
     def should_send_notification(
         self, user: Optional[Dict[str, Any]], category: str
     ) -> bool:
-        """Respect user notification preferences saved in Settings."""
+        """Respect the 3 independent notification toggles saved in Settings."""
         if not user:
             return True
         user_settings = user.get("settings") or {}
         notif = user_settings.get("notifications") or {}
         sec = user_settings.get("security") or {}
 
-        # Master email switch gates all non-OTP notifications
-        if notif.get("email_enabled") is False:
-            return False
-
         if category == "login":
-            return sec.get("login_notifications", True) is not False
+            return (
+                notif.get("email_enabled", True) is not False
+                and sec.get("login_notifications", True) is not False
+            )
         if category == "security":
             return notif.get("security_alerts", True) is not False
-        if category == "file_activity":
-            return notif.get("email_enabled", True) is not False
-        return True
+        if category in ("file_activity", "activity_summary"):
+            return notif.get("activity_summary", False) is True
+        return notif.get("email_enabled", True) is not False
 
     def _html_to_plain(self, html_content: str) -> str:
         """Generate a clean plain-text fallback from HTML (avoids MIME_HTML_ONLY spam flags)."""
@@ -165,22 +164,18 @@ class EmailService:
         safe_ip = html.escape(ip_address or "unknown")
         safe_ua = html.escape((user_agent or "")[:100])
         subject = "Login Notification - Zero Knowledge Encryption"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>Login Notification</h2>
-            <p>Hello {safe_user},</p>
-            <p>We detected a login to your account:</p>
-            <ul>
-                <li>Time: {login_time.strftime('%Y-%m-%d %H:%M:%S')}</li>
-                <li>IP Address: {safe_ip}</li>
-                <li>Device: {safe_ua}</li>
-            </ul>
-            <p>If this was not you, please change your password immediately.</p>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        body_inner = (
+            '<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Login Notification</h2>'
+            f"<p>Hello {safe_user},</p>"
+            "<p>We detected a sign-in to your account:</p>"
+            "<ul>"
+            f"<li><strong>Time:</strong> {login_time.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>"
+            f"<li><strong>IP Address:</strong> {safe_ip}</li>"
+            f"<li><strong>Device:</strong> {safe_ua}</li>"
+            "</ul>"
+            '<p style="color:#64748b;font-size:13px;">If this was not you, please change your password immediately.</p>'
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
 
     def send_password_change_notification(
         self, to_email: str, username: str, change_time: datetime
@@ -188,17 +183,13 @@ class EmailService:
         """Send password change notification."""
         safe_user = html.escape(username or "")
         subject = "Password Changed - Zero Knowledge Encryption"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>Password Changed</h2>
-            <p>Hello {safe_user},</p>
-            <p>Your password was successfully changed at {change_time.strftime('%Y-%m-%d %H:%M:%S')}.</p>
-            <p>If you did not make this change, please contact us immediately.</p>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        body_inner = (
+            '<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Password Changed</h2>'
+            f"<p>Hello {safe_user},</p>"
+            f"<p>Your account password was changed at <strong>{change_time.strftime('%Y-%m-%d %H:%M:%S')} UTC</strong>.</p>"
+            '<p style="color:#64748b;font-size:13px;">If you did not make this change, reset your password immediately.</p>'
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
 
     def send_security_alert(
         self,
@@ -213,19 +204,17 @@ class EmailService:
         safe_alert = html.escape(alert_type)
         safe_details = html.escape(str(details))
         subject = f"Security Alert - {safe_alert}"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>Security Alert</h2>
-            <p>Hello {safe_user},</p>
-            <p>We detected suspicious activity on your account:</p>
-            <p><strong>Alert Type:</strong> {safe_alert}</p>
-            <p><strong>Time:</strong> {timestamp.strftime('%Y-%m-%d %H:%M:%S')}</p>
-            <p><strong>Details:</strong> {safe_details}</p>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        body_inner = (
+            f'<h2 style="margin:0 0 12px;font-size:18px;color:#b45309;">Security Alert: {safe_alert}</h2>'
+            f"<p>Hello {safe_user},</p>"
+            "<p>A security change or event occurred on your account:</p>"
+            "<ul>"
+            f"<li><strong>Event:</strong> {safe_alert}</li>"
+            f"<li><strong>Time:</strong> {timestamp.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>"
+            f"<li><strong>Details:</strong> {safe_details}</li>"
+            "</ul>"
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
 
     def send_file_activity_notification(
         self,
@@ -236,24 +225,22 @@ class EmailService:
         timestamp: datetime,
     ) -> bool:
         """Send file activity notification."""
+        if not to_email:
+            return False
         safe_user = html.escape(username or "")
         safe_act = html.escape(activity_type)
-        safe_file = html.escape(filename)
-        subject = f"File Activity - {safe_act}"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>File Activity Notification</h2>
-            <p>Hello {safe_user},</p>
-            <ul>
-                <li>Activity: {safe_act}</li>
-                <li>File: {safe_file}</li>
-                <li>Time: {timestamp.strftime('%Y-%m-%d %H:%M:%S')}</li>
-            </ul>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        safe_file = html.escape(filename or "unknown")
+        subject = f"Vault Activity - {safe_act}"
+        body_inner = (
+            f'<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Vault Activity: {safe_act}</h2>'
+            f"<p>Hello {safe_user},</p>"
+            "<ul>"
+            f"<li><strong>Activity:</strong> {safe_act}</li>"
+            f"<li><strong>File:</strong> {safe_file}</li>"
+            f"<li><strong>Time:</strong> {timestamp.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>"
+            "</ul>"
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
 
     def send_file_encrypted_notification(
         self,
@@ -274,22 +261,48 @@ class EmailService:
         safe_algo = html.escape(algorithm)
         safe_id = html.escape(str(file_id or ""))
         subject = "Encrypted File Uploaded - Zero Knowledge Encryption"
-        html_content = f"""
-        <html>
-        <body>
-            <h2>Encrypted File Stored</h2>
-            <p>Hello {safe_user},</p>
-            <ul>
-                <li>File: {safe_file}</li>
-                <li>Size: {safe_size}</li>
-                <li>Algorithm: {safe_algo}</li>
-                <li>File ID: {safe_id}</li>
-                <li>Time: {now.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>
-            </ul>
-        </body>
-        </html>
-        """
-        return self._send_email(to_email, subject, html_content)
+        body_inner = (
+            '<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Encrypted File Stored</h2>'
+            f"<p>Hello {safe_user},</p>"
+            "<ul>"
+            f"<li><strong>File:</strong> {safe_file}</li>"
+            f"<li><strong>Size:</strong> {safe_size}</li>"
+            f"<li><strong>Algorithm:</strong> {safe_algo}</li>"
+            f"<li><strong>File ID:</strong> {safe_id}</li>"
+            f"<li><strong>Time:</strong> {now.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>"
+            "</ul>"
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
+
+    def send_vault_activity_summary(
+        self,
+        to_email: str,
+        username: str,
+        total_files: int,
+        total_size_bytes: int,
+        encryption_count: int,
+        decryption_count: int,
+    ) -> bool:
+        """Send an on-demand summary of Vault storage and activity."""
+        if not to_email:
+            return False
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        safe_user = html.escape(username or "")
+        size_mb = round(total_size_bytes / (1024 * 1024), 2)
+        subject = "Vault Activity Summary - Zero Knowledge Encryption"
+        body_inner = (
+            '<h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;">Vault Activity Summary</h2>'
+            f"<p>Hello {safe_user},</p>"
+            "<p>Here is the latest summary of your Zero-Knowledge Vault:</p>"
+            "<ul>"
+            f"<li><strong>Encrypted files stored:</strong> {int(total_files)}</li>"
+            f"<li><strong>Total ciphertext size:</strong> {size_mb} MB</li>"
+            f"<li><strong>Total encryptions:</strong> {int(encryption_count)}</li>"
+            f"<li><strong>Total decryptions:</strong> {int(decryption_count)}</li>"
+            f"<li><strong>Generated at:</strong> {now.strftime('%Y-%m-%d %H:%M:%S')} UTC</li>"
+            "</ul>"
+        )
+        return self._send_email(to_email, subject, self._wrap_html(subject, body_inner))
 
     def _send_email(
         self,

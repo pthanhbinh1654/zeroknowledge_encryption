@@ -251,13 +251,32 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
     assert st_resp.status_code == 200
     assert st_resp.json()["data"]["smtp_configured"] is True
 
-    # 2) Enable 2FA -> login must send 6-digit OTP via real SMTP AND hide development_otp!
+    # 2) Enable 2FA -> security alert email sent AND login sends 6-digit OTP via real SMTP (hiding development_otp)
+    local_smtp.messages.clear()
     enable_2fa = client.post(
         "/api/auth/2fa/toggle",
         json={"enable": True},
         headers=headers1,
     )
     assert enable_2fa.status_code == 200
+    assert len(local_smtp.messages) == 1
+    sec_subj, sec_body = _decode_mime(local_smtp.messages[0]["raw"])
+    assert "Security Alert - 2FA Enabled" in sec_subj
+    assert "twofa_enabled" in sec_body
+
+    # Change password in Settings -> Password Changed email MUST be sent when security_alerts=True
+    local_smtp.messages.clear()
+    new_password = "SmtpChangedPass!2027"
+    chg_pw = client.post(
+        "/api/auth/change-password",
+        json={"current_password": password, "new_password": new_password},
+        headers=headers1,
+    )
+    assert chg_pw.status_code == 200
+    assert len(local_smtp.messages) == 1
+    pw_subj, _ = _decode_mime(local_smtp.messages[0]["raw"])
+    assert "Password Changed" in pw_subj
+    password = new_password
 
     local_smtp.messages.clear()
     login_2fa_step1 = client.post(
@@ -291,7 +310,20 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
     token2 = login_2fa_step2.json()["access_token"]
     headers2 = {"Authorization": f"Bearer {token2}"}
 
-    # 3) Upload an encrypted file with Vietnamese UTF-8 filename -> notification email delivered
+    # 3) Enable Vault Activity Summary -> upload + delete + on-demand summary all deliver UTF-8 emails!
+    upd_enable = client.put(
+        "/api/user/settings",
+        headers=headers2,
+        json={
+            "notifications": {
+                "email_enabled": True,
+                "security_alerts": True,
+                "activity_summary": True,
+            },
+        },
+    )
+    assert upd_enable.status_code == 200
+
     local_smtp.messages.clear()
     upload = client.post(
         "/api/encrypted/upload",
@@ -310,10 +342,29 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
         },
     )
     assert upload.status_code == 200
+    uploaded_file_id = upload.json()["file_id"]
     assert len(local_smtp.messages) == 1
     file_subj, file_body = _decode_mime(local_smtp.messages[0]["raw"])
     assert "Encrypted File Uploaded" in file_subj
     assert "Hợp đồng mật 2026.pdf" in file_body
+
+    # On-demand Vault Activity Summary email
+    local_smtp.messages.clear()
+    summary_resp = client.post("/api/user/send-activity-summary", headers=headers2)
+    assert summary_resp.status_code == 200
+    assert len(local_smtp.messages) == 1
+    sum_subj, sum_body = _decode_mime(local_smtp.messages[0]["raw"])
+    assert "Vault Activity Summary" in sum_subj
+    assert "Encrypted files stored:" in sum_body
+
+    # Delete file in Vault -> File Deleted activity email
+    local_smtp.messages.clear()
+    del_resp = client.delete(f"/api/encrypted/{uploaded_file_id}", headers=headers2)
+    assert del_resp.status_code == 200
+    assert len(local_smtp.messages) == 1
+    del_subj, del_body = _decode_mime(local_smtp.messages[0]["raw"])
+    assert "Vault Activity - File Deleted" in del_subj
+    assert "Hợp đồng mật 2026.pdf" in del_body
 
     # 4) Turn OFF email notifications in Settings -> Login & File Upload must NOT send emails,
     #    while 2FA OTP (security-critical) MUST still deliver!

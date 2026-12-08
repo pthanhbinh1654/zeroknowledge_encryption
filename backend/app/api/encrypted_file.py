@@ -516,6 +516,12 @@ async def delete_encrypted_file(
             if hasattr(current_user, 'id') and getattr(current_user, 'id', None)
             else str(current_user.get('sub') or current_user.get('id') or '')
         )
+        file_meta_before_delete = encrypted_file_service.get_file_metadata(file_id, user_id)
+        deleted_filename = (
+            (file_meta_before_delete or {}).get("original_name")
+            or (file_meta_before_delete or {}).get("filename")
+            or file_id
+        )
         result = encrypted_file_service.delete_encrypted_file(
             file_id=file_id,
             user_id=user_id,
@@ -527,6 +533,22 @@ async def delete_encrypted_file(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=result.message
             )
+
+        try:
+            from datetime import datetime, timezone
+            from app.services.email_service import email_service
+            from app.services.user_service import user_service
+            user_doc = user_service.get_user_by_id(user_id)
+            if user_doc and email_service.should_send_notification(user_doc, "file_activity"):
+                email_service.send_file_activity_notification(
+                    to_email=user_doc.get("email", ""),
+                    username=user_doc.get("username", ""),
+                    activity_type="File Deleted",
+                    filename=deleted_filename,
+                    timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
+                )
+        except Exception as mail_err:
+            logger.warning(f"Failed to send file deleted notification email: {mail_err}")
         
         return result
         

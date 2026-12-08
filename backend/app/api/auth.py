@@ -311,6 +311,17 @@ async def login_user(login_data: UserLogin, request: Request):
         ):
             locked = security_service.record_failed_login(user_id, ip_address=client_ip)
             if locked:
+                try:
+                    if email_service.should_send_notification(user, "security"):
+                        email_service.send_security_alert(
+                            to_email=user["email"],
+                            username=user.get("username", ""),
+                            alert_type="Account Temporarily Locked",
+                            details={"ip": client_ip, "reason": "5 failed login attempts"},
+                            timestamp=_utc_now(),
+                        )
+                except Exception as mail_err:
+                    logger.warning(f"Failed to send lockout alert email: {mail_err}")
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     detail="Tài khoản đã bị tạm khóa sau 5 lần đăng nhập sai liên tiếp.",
@@ -807,6 +818,16 @@ async def change_password(
             details={"method": "user_initiated"},
         )
 
+        try:
+            if email_service.should_send_notification(user, "security"):
+                email_service.send_password_change_notification(
+                    to_email=user["email"],
+                    username=user.get("username", ""),
+                    change_time=_utc_now(),
+                )
+        except Exception as mail_err:
+            logger.warning(f"Failed to send password change notification email: {mail_err}")
+
         return {"success": True, "message": "Password changed successfully"}
     except HTTPException:
         raise
@@ -852,6 +873,18 @@ async def toggle_2fa(
             ip_address=_client_ip(request),
             details={"enabled": enable},
         )
+
+        try:
+            if email_service.should_send_notification(user, "security"):
+                email_service.send_security_alert(
+                    to_email=user["email"],
+                    username=user.get("username", ""),
+                    alert_type="2FA Enabled" if enable else "2FA Disabled",
+                    details={"ip": _client_ip(request), "twofa_enabled": enable},
+                    timestamp=_utc_now(),
+                )
+        except Exception as mail_err:
+            logger.warning(f"Failed to send 2FA toggle security alert email: {mail_err}")
 
         response: Dict[str, Any] = {
             "success": True,

@@ -11,6 +11,7 @@ import {
   InformationCircleIcon,
 } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
+import ApiClient from '../lib/api';
 import { UserService, type UserProfile, type UserSettings } from '../services/user.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -35,6 +36,7 @@ const SettingsPage: React.FC = () => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSendingSummary, setIsSendingSummary] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
     parseTabParam(searchParams.get('tab'))
   );
@@ -212,6 +214,20 @@ const SettingsPage: React.FC = () => {
       toast.error(t('Could not update notification settings', 'Không thể lưu cài đặt thông báo'));
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSendVaultSummary = async () => {
+    setIsSendingSummary(true);
+    try {
+      await ApiClient.post('/user/send-activity-summary', {});
+      toast.success(
+        t('Vault activity summary sent to your email!', 'Đã gửi email tóm tắt hoạt động Vault!')
+      );
+    } catch (err) {
+      toast.error(resolveMsg(toFriendlyError(err, 'general'), lang));
+    } finally {
+      setIsSendingSummary(false);
     }
   };
 
@@ -397,7 +413,22 @@ const SettingsPage: React.FC = () => {
                       key={item.key}
                       className="p-3.5 rounded-xl border border-secondary-200 dark:border-secondary-800 bg-secondary-50 dark:bg-secondary-950 flex items-center justify-between gap-4"
                     >
-                      <p className="text-sm font-medium">{item.title}</p>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{item.title}</p>
+                        {item.key === 'activity_summary' && userSettings?.smtp_configured && (
+                          <button
+                            type="button"
+                            data-testid="send-vault-summary-btn"
+                            disabled={isSendingSummary}
+                            onClick={handleSendVaultSummary}
+                            className="mt-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline disabled:opacity-50"
+                          >
+                            {isSendingSummary
+                              ? t('Sending summary...', 'Đang gửi tóm tắt...')
+                              : t('Send summary email now →', 'Gửi email tóm tắt ngay →')}
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
                         data-testid={`notif-toggle-${item.key}`}

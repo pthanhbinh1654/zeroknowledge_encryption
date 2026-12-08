@@ -230,6 +230,50 @@ async def get_user_settings(
         )
 
 
+@router.post("/send-activity-summary", response_model=Dict[str, Any])
+async def send_vault_activity_summary(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Gửi ngay email tóm tắt hoạt động Vault cho người dùng hiện tại."""
+    from app.services.email_service import email_service
+
+    if not email_service.is_configured():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="SMTP is not configured on this server",
+        )
+
+    user_id = current_user.get("sub") or current_user.get("id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user token",
+        )
+
+    user_doc = user_service.get_user_by_id(str(user_id))
+    if not user_doc or not user_doc.get("email"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    stats = user_service.get_user_stats(str(user_id)) or {}
+    sent = email_service.send_vault_activity_summary(
+        to_email=user_doc["email"],
+        username=user_doc.get("username", ""),
+        total_files=int(stats.get("total_files", 0) or 0),
+        total_size_bytes=int(stats.get("total_size", 0) or 0),
+        encryption_count=int(stats.get("encryption_count", 0) or 0),
+        decryption_count=int(stats.get("decryption_count", 0) or 0),
+    )
+    if not sent:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not deliver summary email via SMTP",
+        )
+    return {"success": True, "message": "Vault activity summary sent"}
+
+
 @router.put("/settings", response_model=Dict[str, Any])
 async def update_user_settings(
     settings: Dict[str, Any],
