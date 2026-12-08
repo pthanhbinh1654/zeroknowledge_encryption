@@ -46,14 +46,14 @@
 
 - **Chưa kiểm toán mật mã bởi bên thứ ba:** Khởi nguồn từ dự án nghiên cứu & kỹ thuật, chưa có chứng nhận FIPS thương mại.
 - **Giới hạn dung lượng đo động theo máy thật (`GET /api/limits` + RAM trình duyệt):** Trên máy cấu hình tốt đạt **`500 MB`** cho Vault/Gửi mật/Hòm nhận, **`100 MB`** (`≤ 50 MB` khuyến nghị) cho `.locked.html`, **`1 GB`** cho `.zkenc` cục bộ — tự hạ trần an toàn trên máy RAM yếu.
-- **Nhánh phiên bản:** [`v1.0`](../../tree/v1.0) giữ nguyên bản gốc ban đầu; [`v2.0`](../../tree/v2.0) là bản nâng cấp toàn diện này.
+- **Nhánh phiên bản:** [`v1.0`](../../tree/v1.0) (`v1.0.0`) giữ nguyên bản gốc ban đầu; `main` / [`v2.0`](../../tree/v2.0) (`v2.0.0`) là bản nâng cấp toàn diện này.
 
 ---
 
 ## Chạy Nhanh Trong 30 Giây
 
 ```bash
-git clone -b v2.0 https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
 cd zeroknowledge_encryption
 docker compose up -d --build   # -> http://localhost:3000
 ```

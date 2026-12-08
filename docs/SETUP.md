@@ -10,9 +10,9 @@ ZK-PQC Handoff `v2.0` runs natively on **Windows (no WSL required)**, **macOS**,
 
 **Prerequisites:** Python `3.10+` and Node.js `18+`.
 
-### 1. Clone the `v2.0` branch
+### 1. Clone the repository
 ```bash
-git clone -b v2.0 https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
 cd zeroknowledge_encryption
 ```
 
@@ -50,7 +50,7 @@ Open **http://localhost:5173** (API docs: **http://127.0.0.1:8000/docs**, Health
 ## Option 2 — Docker Compose (2 Containers: Nginx + FastAPI/SQLite)
 
 ```bash
-git clone -b v2.0 https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
 cd zeroknowledge_encryption
 cp .env.example .env
 docker compose up -d --build

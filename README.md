@@ -46,14 +46,14 @@
 
 - **Not third-party audited:** Originated as a research & engineering project; do not treat as a FIPS-certified commercial appliance.
 - **Hardware-adaptive limits:** Auto-measured from host RAM/free disk (`GET /api/limits`) + browser memory (`min(client, server)`): up to **`500 MB`** for Vault/Send/Dropzone, **`100 MB`** (`≤ 50 MB` recommended) for `.locked.html`, and **`1 GB`** for local `.zkenc` on desktop — automatically tightening on low-RAM hosts. Need multi-GB browser streaming? Consider [**Hat.sh**](https://github.com/sh-dv/hat.sh) or CLI [**age**](https://github.com/FiloSottile/age).
-- **Branches:** [`v1.0`](../../tree/v1.0) preserves the original release; [`v2.0`](../../tree/v2.0) is this redesigned release.
+- **Branches:** [`v1.0`](../../tree/v1.0) (`v1.0.0`) preserves the original release; `main` / [`v2.0`](../../tree/v2.0) (`v2.0.0`) is this redesigned release.
 
 ---
 
 ## 30-Second Quick Start
 
 ```bash
-git clone -b v2.0 https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
+git clone https://github.com/pthanhbinh1654/zeroknowledge_encryption.git
 cd zeroknowledge_encryption
 docker compose up -d --build   # -> http://localhost:3000
 ```
