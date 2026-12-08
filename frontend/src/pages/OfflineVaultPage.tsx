@@ -138,6 +138,7 @@ const OfflineVaultPage: React.FC = () => {
         mimeType,
         senderNote,
         passwordHint,
+        lang,
       });
 
       const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;

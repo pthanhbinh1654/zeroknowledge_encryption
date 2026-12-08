@@ -406,6 +406,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     // Logout and test Forgot Password -> Dev OTP -> Reset Password -> Login with reset password!
     await page.getByTitle(/Sign out|Đăng xuất/i).click();
+    await expect(page.getByTitle(/Sign out|Đăng xuất/i)).toBeHidden({ timeout: 10_000 });
     await page.goto('/forgot-password');
     await page.locator('#email').fill(email);
     await page.getByRole('button', { name: 'Gửi mã OTP' }).click();

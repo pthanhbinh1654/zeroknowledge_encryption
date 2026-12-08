@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
   ClipboardDocumentIcon,
   CloudArrowUpIcon,
   DocumentIcon,
@@ -59,6 +61,7 @@ const StudioEncryptPage: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const pubKeyFileInputRef = useRef<HTMLInputElement>(null);
 
   const [files, setFiles] = useState<File[]>([]);
   const [isFolderSelection, setIsFolderSelection] = useState(false);
@@ -254,7 +257,12 @@ const StudioEncryptPage: React.FC = () => {
 
   const handleSaveToVault = async () => {
     if (!outcome || !isAuthenticated) return;
-    if (outcome.result.encryptedData.byteLength > limits.serverUploadBytes) {
+    // For chunked files (> 50 MB), upload the self-contained .zkenc container so chunk metadata
+    // travels inside the binary header and Vault can decrypt it cleanly without HTTP header overflow.
+    const uploadBytes = outcome.result.metadata.isChunked
+      ? outcome.containerBytes
+      : outcome.result.encryptedData;
+    if (uploadBytes.byteLength > limits.serverUploadBytes) {
       toast.error(
         t(
           `Encrypted file exceeds the ${vaultLimitLabel} Vault limit. Download .zkenc locally instead.`,
@@ -266,7 +274,7 @@ const StudioEncryptPage: React.FC = () => {
     setIsUploadingVault(true);
     try {
       const formData = new FormData();
-      const encBlob = new Blob([outcome.result.encryptedData.buffer as ArrayBuffer], {
+      const encBlob = new Blob([uploadBytes.buffer as ArrayBuffer], {
         type: 'application/octet-stream',
       });
       formData.append('file', encBlob, outcome.result.metadata.filename || outcome.downloadFilename);
@@ -569,15 +577,46 @@ const StudioEncryptPage: React.FC = () => {
                     <label className="text-xs font-semibold">
                       {t('Recipient Public Key (Base64)', 'Khóa công khai người nhận (Base64)')}
                     </label>
-                    <button
-                      type="button"
-                      data-testid="generate-kem-btn"
-                      onClick={handleGenerateKemPair}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
-                    >
-                      <KeyIcon className="h-3.5 w-3.5" />
-                      {t(`Generate ${kemAlgorithm} Keypair`, `Tạo cặp khóa ${kemAlgorithm}`)}
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <input
+                        ref={pubKeyFileInputRef}
+                        type="file"
+                        accept=".key,.pem,.txt,.b64,*/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          if (f.size > 256 * 1024) {
+                            toast.error(t('Key file is too large (max 256 KB).', 'Tệp khóa quá lớn (tối đa 256 KB).'));
+                            e.target.value = '';
+                            return;
+                          }
+                          const txt = (await f.text()).trim();
+                          if (txt) {
+                            setRecipientPublicKey(txt);
+                            setEphemeralKemPair(null);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => pubKeyFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-secondary-600 dark:text-secondary-300 hover:text-primary-600 dark:hover:text-primary-400"
+                      >
+                        <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+                        {t('Import key', 'Nhập tệp khóa')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="generate-kem-btn"
+                        onClick={handleGenerateKemPair}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+                      >
+                        <KeyIcon className="h-3.5 w-3.5" />
+                        {t(`Generate ${kemAlgorithm} Keypair`, `Tạo cặp khóa ${kemAlgorithm}`)}
+                      </button>
+                    </div>
                   </div>
                   <textarea
                     data-testid="recipient-pubkey-input"
@@ -759,26 +798,45 @@ const StudioEncryptPage: React.FC = () => {
                     </button>
                   )}
 
-                  {isAuthenticated && (
-                    <div className="space-y-1">
-                      <button
-                        type="button"
-                        disabled={
-                          isUploadingVault ||
-                          outcome.result.encryptedData.byteLength > limits.serverUploadBytes
-                        }
-                        onClick={handleSaveToVault}
-                        className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-2"
-                      >
-                        <CloudArrowUpIcon className="h-4 w-4" />
-                        {isUploadingVault
-                          ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
-                          : outcome.result.encryptedData.byteLength > limits.serverUploadBytes
-                            ? t(`Exceeds ${vaultLimitLabel} Vault limit`, `Vượt quá giới hạn ${vaultLimitLabel} của Vault`)
-                            : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Self-Hosted Vault')}
-                      </button>
-                    </div>
-                  )}
+                  {(() => {
+                    const vaultPayloadBytes = outcome.result.metadata.isChunked
+                      ? outcome.containerBytes.byteLength
+                      : outcome.result.encryptedData.byteLength;
+                    const exceedsVault = vaultPayloadBytes > limits.serverUploadBytes;
+                    if (!isAuthenticated) {
+                      return (
+                        <Link
+                          to="/login"
+                          data-testid="login-to-save-vault-link"
+                          className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 text-secondary-700 dark:text-secondary-200 text-xs font-semibold flex items-center justify-center gap-2"
+                        >
+                          <CloudArrowUpIcon className="h-4 w-4" />
+                          {t(
+                            `Sign in to save to Vault (up to ${vaultLimitLabel})`,
+                            `Đăng nhập để lưu vào Kho Vault (tối đa ${vaultLimitLabel})`
+                          )}
+                        </Link>
+                      );
+                    }
+                    return (
+                      <div className="space-y-1">
+                        <button
+                          type="button"
+                          data-testid="save-to-vault-btn"
+                          disabled={isUploadingVault || exceedsVault}
+                          onClick={handleSaveToVault}
+                          className="w-full py-2 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-2"
+                        >
+                          <CloudArrowUpIcon className="h-4 w-4" />
+                          {isUploadingVault
+                            ? t('Uploading ciphertext...', 'Đang tải bản mã lên...')
+                            : exceedsVault
+                              ? t(`Exceeds ${vaultLimitLabel} Vault limit`, `Vượt quá giới hạn ${vaultLimitLabel} của Vault`)
+                              : t('Save Encrypted Copy to Self-Hosted Vault', 'Lưu bản mã lên Kho Vault')}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {outcome.generatedKemKeyPair && (

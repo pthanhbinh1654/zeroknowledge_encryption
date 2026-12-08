@@ -9,11 +9,13 @@
 
 /* Root CSS Variables */
 :root {
+  color-scheme: light;
   --toast-bg: #fff;
   --toast-color: #374151;
 }
 
 .dark {
+  color-scheme: dark;
   --toast-bg: #374151;
   --toast-color: #f9fafb;
 }

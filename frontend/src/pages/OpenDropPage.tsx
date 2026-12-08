@@ -265,7 +265,7 @@ const OpenDropPage: React.FC = () => {
         <div data-testid="drop-unlocked-card" className="space-y-4">
           <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
             <div className="flex items-center gap-1.5 font-semibold text-sm">
-              <CheckBadgeIcon className="h-5 w-5" />
+              <CheckBadgeIcon className="h-5 w-5 shrink-0" />
               <span>
                 {sealVerified
                   ? t('Verified & Tamper-Seal Authentic', 'Nguyên vẹn 100% · Chữ ký chống giả mạo hợp lệ')
@@ -282,36 +282,44 @@ const OpenDropPage: React.FC = () => {
             )}
           </div>
 
-          {revealedText !== null ? (
-            <div className="space-y-2">
-              <pre
-                data-testid="revealed-secret-text"
-                className="p-3.5 rounded-lg bg-secondary-950 text-emerald-300 text-xs font-mono overflow-x-auto whitespace-pre-wrap break-all"
-              >
-                {revealedText}
-              </pre>
+          {/* Primary actions pinned ABOVE content so long secrets/files never require scrolling */}
+          <div className="flex flex-wrap items-center gap-2">
+            {revealedText !== null && (
               <button
                 type="button"
+                data-testid="copy-drop-text-btn"
                 onClick={async () => {
                   await navigator.clipboard.writeText(revealedText);
                   toast.success(t('Copied secret text', 'Đã sao chép nội dung'));
                 }}
-                className="px-3.5 py-2 rounded-lg border border-secondary-300 dark:border-secondary-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                className="flex-1 min-w-[140px] py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
               >
                 <ClipboardDocumentIcon className="h-4 w-4" />
-                {t('Copy Secret', 'Sao chép')}
+                {t('Copy Secret', 'Sao chép nội dung')}
               </button>
-            </div>
-          ) : (
+            )}
             <button
               type="button"
               data-testid="download-drop-file-btn"
               onClick={() => triggerDownload(downloadedBytes, meta.filename, meta.content_type)}
-              className="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+              className={
+                revealedText !== null
+                  ? 'py-2.5 px-4 rounded-lg border border-secondary-300 dark:border-secondary-700 hover:bg-secondary-100 dark:hover:bg-secondary-800 text-secondary-800 dark:text-secondary-100 text-sm font-semibold inline-flex items-center justify-center gap-1.5'
+                  : 'w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2'
+              }
             >
               <ArrowDownTrayIcon className="h-4 w-4" />
               {t('Download File', 'Tải tệp gốc')}
             </button>
+          </div>
+
+          {revealedText !== null && (
+            <pre
+              data-testid="revealed-secret-text"
+              className="p-3.5 rounded-lg bg-secondary-950 text-emerald-300 text-xs font-mono overflow-x-auto max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-all"
+            >
+              {revealedText}
+            </pre>
           )}
         </div>
       )}

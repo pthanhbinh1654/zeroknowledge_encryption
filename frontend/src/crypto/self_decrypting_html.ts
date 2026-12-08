@@ -20,6 +20,7 @@ export interface SelfDecryptingHtmlOptions {
   senderNote?: string;
   passwordHint?: string;
   iterations?: number;
+  lang?: 'en' | 'vi';
 }
 
 export interface SelfDecryptingPayload {
@@ -130,28 +131,68 @@ export async function createSelfDecryptingHtml(
     createdAt: new Date().toISOString(),
   };
 
+  const initLang: 'en' | 'vi' = options.lang === 'vi' ? 'vi' : 'en';
+  const i18n = {
+    en: {
+      pageTitlePrefix: 'Locked File',
+      badge: 'Offline Self-Decrypting Vault · 0 Server',
+      sizeLabel: 'Size',
+      noteLabel: 'Note from sender:',
+      hintLabel: 'Hint:',
+      pwLabel: 'Enter password to unlock',
+      pwPlaceholder: 'Password',
+      unlockBtn: 'Unlock File',
+      dlBtn: 'Download Decrypted File',
+      deriving: 'Deriving key & verifying integrity...',
+      unlocked: 'Unlocked & verified! Click Download below to save the file.',
+      wrongPw: 'Wrong password or corrupted file.',
+      footer:
+        'Decryption runs 100% offline in your browser using native Web Crypto API. No network requests are ever made.',
+    },
+    vi: {
+      pageTitlePrefix: 'Tệp đã khóa',
+      badge: 'Tệp Tự Giải Mã Ngoại Tuyến · 0 Server',
+      sizeLabel: 'Kích thước',
+      noteLabel: 'Lời nhắn từ người gửi:',
+      hintLabel: 'Gợi ý:',
+      pwLabel: 'Nhập mật khẩu để mở khóa',
+      pwPlaceholder: 'Mật khẩu',
+      unlockBtn: 'Mở khóa tệp',
+      dlBtn: 'Tải tệp đã giải mã',
+      deriving: 'Đang tạo khóa & xác minh toàn vẹn...',
+      unlocked: 'Đã mở khóa & xác minh toàn vẹn! Nhấn nút Tải bên dưới để lưu tệp.',
+      wrongPw: 'Sai mật khẩu hoặc tệp đã bị hỏng.',
+      footer:
+        'Giải mã chạy 100% ngoại tuyến ngay trên trình duyệt bằng Web Crypto API chuẩn. Không gửi bất kỳ dữ liệu nào lên mạng.',
+    },
+  };
+  const activeCopy = i18n[initLang];
+
   const safeTitle = escapeHtml(payload.filename);
   const safeSize = escapeHtml(ZeroKnowledgeEncryption.formatFileSize(payload.originalSize));
   const safeNoteHtml = payload.note
-    ? `<div class="note"><strong>Note from sender:</strong> ${escapeHtml(payload.note)}</div>`
+    ? `<div class="note"><strong id="note-lbl">${escapeHtml(activeCopy.noteLabel)}</strong> ${escapeHtml(payload.note)}</div>`
     : '';
   const safeHintHtml = payload.hint
-    ? `<div class="hint">Hint: ${escapeHtml(payload.hint)}</div>`
+    ? `<div class="hint"><span id="hint-lbl">${escapeHtml(activeCopy.hintLabel)}</span> ${escapeHtml(payload.hint)}</div>`
     : '';
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${initLang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';" />
-  <title>Locked File — ${safeTitle}</title>
+  <title>${escapeHtml(activeCopy.pageTitlePrefix)} — ${safeTitle}</title>
   <style>
-    :root { color-scheme: dark light; }
+    :root { color-scheme: dark; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; padding: 20px; }
     .card { width: 100%; max-width: 460px; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,.35); }
-    .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #34d399; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); padding: 4px 10px; border-radius: 999px; margin-bottom: 14px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #34d399; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); padding: 4px 10px; border-radius: 999px; }
+    .lang-btn { width: auto; padding: 4px 9px; font-size: 11px; font-weight: 700; border-radius: 8px; background: #0f172a; color: #cbd5e1; border: 1px solid #475569; cursor: pointer; flex-shrink: 0; }
+    .lang-btn:hover { background: #334155; color: #fff; }
     h1 { margin: 0 0 6px; font-size: 20px; word-break: break-word; }
     .meta { font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
     .note { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; font-size: 13px; color: #e2e8f0; margin-bottom: 16px; line-height: 1.5; }
@@ -172,20 +213,23 @@ export async function createSelfDecryptingHtml(
 </head>
 <body>
   <main class="card">
-    <div class="badge">Offline Self-Decrypting Vault · 0 Server</div>
+    <div class="top-bar">
+      <div id="badge-el" class="badge">${escapeHtml(activeCopy.badge)}</div>
+      <button id="lang-btn" type="button" class="lang-btn">${initLang === 'vi' ? 'EN' : 'VI'}</button>
+    </div>
     <h1>${safeTitle}</h1>
-    <div class="meta">Size: ${safeSize} · AES-256-GCM · PBKDF2-SHA256</div>
+    <div id="meta-el" class="meta">${escapeHtml(activeCopy.sizeLabel)}: ${safeSize} · AES-256-GCM · PBKDF2-SHA256</div>
     ${safeNoteHtml}
     <form id="unlock-form">
-      <label for="pw">Enter password to unlock</label>
-      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required />
+      <label id="pw-lbl" for="pw">${escapeHtml(activeCopy.pwLabel)}</label>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="${escapeHtml(activeCopy.pwPlaceholder)}" required />
       ${safeHintHtml}
-      <button id="btn" type="submit">Unlock File</button>
+      <button id="btn" type="submit">${escapeHtml(activeCopy.unlockBtn)}</button>
     </form>
     <div id="status" class="status" role="status"></div>
-    <button id="dl-btn" type="button" class="dl-btn">Download Decrypted File</button>
-    <div class="foot">
-      Decryption runs 100% offline in your browser using native Web Crypto API. No network requests are ever made.
+    <button id="dl-btn" type="button" class="dl-btn">${escapeHtml(activeCopy.dlBtn)}</button>
+    <div id="foot-el" class="foot">
+      ${escapeHtml(activeCopy.footer)}
     </div>
   </main>
 
@@ -193,12 +237,44 @@ export async function createSelfDecryptingHtml(
   <script>
     (function () {
       const payload = JSON.parse(document.getElementById('zk-vault-payload').textContent);
+      const copyMap = ${escapeJsonForScriptTag(i18n)};
+      const sizeText = ${escapeJsonForScriptTag(ZeroKnowledgeEncryption.formatFileSize(payload.originalSize))};
+      let currentLang = ${escapeJsonForScriptTag(initLang)};
+      let statusState = 'idle';
+
       const form = document.getElementById('unlock-form');
       const pwInput = document.getElementById('pw');
       const btn = document.getElementById('btn');
       const statusEl = document.getElementById('status');
       const dlBtn = document.getElementById('dl-btn');
+      const langBtn = document.getElementById('lang-btn');
       let unlockedBlob = null;
+
+      function applyLang(nextLang) {
+        currentLang = nextLang;
+        const c = copyMap[currentLang];
+        document.documentElement.lang = currentLang;
+        document.title = c.pageTitlePrefix + ' — ' + payload.filename;
+        document.getElementById('badge-el').textContent = c.badge;
+        document.getElementById('meta-el').textContent = c.sizeLabel + ': ' + sizeText + ' · AES-256-GCM · PBKDF2-SHA256';
+        document.getElementById('pw-lbl').textContent = c.pwLabel;
+        pwInput.placeholder = c.pwPlaceholder;
+        btn.textContent = c.unlockBtn;
+        dlBtn.textContent = c.dlBtn;
+        document.getElementById('foot-el').textContent = c.footer;
+        langBtn.textContent = currentLang === 'vi' ? 'EN' : 'VI';
+        const noteLbl = document.getElementById('note-lbl');
+        if (noteLbl) noteLbl.textContent = c.noteLabel;
+        const hintLbl = document.getElementById('hint-lbl');
+        if (hintLbl) hintLbl.textContent = c.hintLabel;
+        if (statusState === 'deriving') statusEl.textContent = c.deriving;
+        else if (statusState === 'unlocked') statusEl.textContent = c.unlocked;
+        else if (statusState === 'wrongPw') statusEl.textContent = c.wrongPw;
+      }
+
+      langBtn.addEventListener('click', function () {
+        applyLang(currentLang === 'vi' ? 'en' : 'vi');
+      });
 
       dlBtn.addEventListener('click', function () {
         if (!unlockedBlob) return;
@@ -230,8 +306,9 @@ export async function createSelfDecryptingHtml(
         const password = pwInput.value;
         if (!password) return;
         btn.disabled = true;
+        statusState = 'deriving';
         statusEl.className = 'status';
-        statusEl.textContent = 'Deriving key & verifying integrity...';
+        statusEl.textContent = copyMap[currentLang].deriving;
 
         try {
           const salt = b64ToBytes(payload.salt);
@@ -264,13 +341,15 @@ export async function createSelfDecryptingHtml(
 
           unlockedBlob = new Blob([plainBuf], { type: payload.mimeType || 'application/octet-stream' });
           dlBtn.style.display = 'block';
+          statusState = 'unlocked';
           statusEl.className = 'status ok';
-          statusEl.textContent = 'Unlocked & verified! Click Download below to save the file.';
+          statusEl.textContent = copyMap[currentLang].unlocked;
         } catch (err) {
           unlockedBlob = null;
           dlBtn.style.display = 'none';
+          statusState = 'wrongPw';
           statusEl.className = 'status err';
-          statusEl.textContent = 'Wrong password or corrupted file.';
+          statusEl.textContent = copyMap[currentLang].wrongPw;
         } finally {
           btn.disabled = false;
         }

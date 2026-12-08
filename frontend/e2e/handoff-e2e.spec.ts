@@ -142,4 +142,110 @@ test.describe('Zero-Knowledge Secure Handoff Real Browser E2E Flows', () => {
 
     expect(await fs.readFile(savedPath, 'utf8')).toBe(clientPayload);
   });
+
+  test('Flow 4: Sent-drop session history, multi-file dropzone, Vietnamese .locked.html & key-file import', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // 1) Sent Drop session history survives reload & tracks live status + top copy button on /s/:id
+    await page.goto('/');
+    await page.getByTestId('send-tab-text').click();
+    await page.getByTestId('drop-text-title').fill('session-history.env');
+    await page.getByTestId('drop-text-input').fill('TOP_SECRET_LINE=12345\n'.repeat(20));
+    await page.getByTestId('create-drop-btn').click();
+
+    const shareUrl = await page.getByTestId('created-drop-url').inputValue();
+    await expect(page.getByTestId('sent-drops-history')).toContainText('session-history.env');
+
+    // Reload page -> history MUST persist in sessionStorage with live active status
+    await page.reload();
+    await expect(page.getByTestId('sent-drops-history')).toContainText('session-history.env');
+    await expect(page.getByTestId('sent-drops-history')).toContainText(/1\/1 left|Còn 1\/1 lượt/i);
+
+    // Open in fresh context -> Copy button must appear ABOVE revealed text
+    const recvCtx = await browser.newContext();
+    const recvPage = await recvCtx.newPage();
+    await recvPage.goto(shareUrl);
+    await recvPage.getByTestId('claim-drop-btn').click();
+    await expect(recvPage.getByTestId('drop-unlocked-card')).toBeVisible();
+    const copyBox = await recvPage.getByTestId('copy-drop-text-btn').boundingBox();
+    const preBox = await recvPage.getByTestId('revealed-secret-text').boundingBox();
+    expect(copyBox && preBox && copyBox.y < preBox.y).toBeTruthy();
+    await recvCtx.close();
+
+    // Refresh status on sender page -> must show Opened / Burned
+    await page.getByTestId('refresh-drop-history-btn').click();
+    await expect(page.getByTestId('sent-drops-history')).toContainText(/Opened \/ Burned|Đã mở hết/i);
+
+    // 2) Multi-file Dropzone submit (2 files in one submission)
+    const fileA = testInfo.outputPath('multi-a.txt');
+    const fileB = testInfo.outputPath('multi-b.txt');
+    await fs.writeFile(fileA, 'Multi payload A', 'utf8');
+    await fs.writeFile(fileB, 'Multi payload B', 'utf8');
+
+    await page.goto('/request');
+    await page.getByTestId('request-title-input').fill('Multi-File Batch Dropzone');
+    await page.getByTestId('create-request-btn').click();
+    const dzUrl = await page.getByTestId('request-share-url').inputValue();
+
+    const multiCtx = await browser.newContext();
+    const multiPage = await multiCtx.newPage();
+    await multiPage.goto(dzUrl);
+    await multiPage.getByTestId('dropzone-file-input').setInputFiles([fileA, fileB]);
+    await expect(multiPage.getByTestId('dropzone-selected-files')).toContainText('multi-a.txt');
+    await expect(multiPage.getByTestId('dropzone-selected-files')).toContainText('multi-b.txt');
+    await multiPage.getByTestId('dropzone-submit-btn').click();
+    await expect(multiPage.getByTestId('submit-success-card')).toContainText(/2 Files|2 tệp/i);
+    await multiCtx.close();
+
+    // 3) Vietnamese .locked.html when UI is switched to VI + offline EN/VI toggle
+    await page.goto('/offline');
+    await page.getByRole('button', { name: /Toggle language/i }).click();
+    await expect(page.locator('h1')).toContainText('Tệp Offline');
+    await page.getByTestId('offline-file-input').setInputFiles(fileA);
+    await page.getByTestId('offline-password-input').fill('MatKhauVi!2026');
+    await page.getByTestId('build-offline-html-btn').click();
+    const viDlPromise = page.waitForEvent('download');
+    await page.getByTestId('download-offline-html-btn').click();
+    const viDl = await viDlPromise;
+    const viHtmlPath = testInfo.outputPath(viDl.suggestedFilename());
+    await viDl.saveAs(viHtmlPath);
+
+    const viCtx = await browser.newContext({ offline: true });
+    const viPage = await viCtx.newPage();
+    await viPage.goto(pathToFileURL(viHtmlPath).href);
+    await expect(viPage.locator('#badge-el')).toContainText('Tệp Tự Giải Mã Ngoại Tuyến');
+    await expect(viPage.locator('#btn')).toContainText('Mở khóa tệp');
+    await viPage.locator('#lang-btn').click();
+    await expect(viPage.locator('#badge-el')).toContainText('Offline Self-Decrypting Vault');
+    await viCtx.close();
+
+    // 4) Key-file import on /decrypt (Hybrid ML-KEM-1024)
+    await page.goto('/encrypt');
+    await page.getByTestId('encrypt-file-input').setInputFiles(fileA);
+    await page.getByTestId('mode-hybrid').click();
+    await page.getByTestId('generate-kem-btn').click();
+    const privKeyB64 = await page.getByTestId('ephemeral-kem-privkey-box').locator('textarea').inputValue();
+    await page.getByTestId('encrypt-submit-btn').click();
+    await expect(page.getByTestId('encrypt-result-card')).toBeVisible();
+    // Guest user must see Sign-in-to-Vault link (never silently hidden)
+    await expect(page.getByTestId('login-to-save-vault-link')).toBeVisible();
+
+    const encDlPromise = page.waitForEvent('download');
+    await page.getByTestId('download-zkenc-btn').click();
+    const encDl = await encDlPromise;
+    const encPath = testInfo.outputPath(encDl.suggestedFilename());
+    await encDl.saveAs(encPath);
+
+    const keyFilePath = testInfo.outputPath('mlkem-private.key');
+    await fs.writeFile(keyFilePath, privKeyB64, 'utf8');
+
+    await page.goto('/decrypt');
+    await page.getByTestId('decrypt-file-input').setInputFiles(encPath);
+    await expect(page.getByTestId('import-privkey-btn')).toBeVisible();
+    await page.getByTestId('decrypt-privkey-file-input').setInputFiles(keyFilePath);
+    await expect(page.getByTestId('decrypt-privkey-input')).toHaveValue(privKeyB64);
+    await page.getByTestId('decrypt-submit-btn').click();
+    await expect(page.getByTestId('decrypt-result-card')).toBeVisible();
+  });
 });

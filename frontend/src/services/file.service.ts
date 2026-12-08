@@ -7,7 +7,13 @@
 
 import { ed25519 } from '@noble/curves/ed25519';
 import { apiClient } from '../lib/api';
-import { ZeroKnowledgeEncryption, ZeroKnowledgeUtils, type EncryptionOptions } from '../crypto';
+import {
+  ZeroKnowledgeEncryption,
+  ZeroKnowledgeUtils,
+  isZkencContainer,
+  unpackZkenc,
+  type EncryptionOptions,
+} from '../crypto';
 
 // ==================================================
 // FILE SERVICE - Service xử lý file theo Zero-Knowledge
@@ -194,6 +200,29 @@ export class FileService {
       // Parse metadata
       const metadata = JSON.parse(response.headers['x-file-metadata']);
       const encryptedBytes = new Uint8Array(response.data as ArrayBuffer);
+
+      // Chunked large files (> 50 MB) are stored as self-contained .zkenc containers
+      if (isZkencContainer(encryptedBytes)) {
+        const unpacked = unpackZkenc(encryptedBytes);
+        const result = unpacked.metadata.isChunked
+          ? await ZeroKnowledgeEncryption.decryptLargeFile(
+              unpacked.encryptedData,
+              unpacked.metadata,
+              options.password,
+              options.privateKey
+            )
+          : await ZeroKnowledgeEncryption.decrypt(
+              unpacked.encryptedData,
+              unpacked.metadata,
+              options.password,
+              options.privateKey
+            );
+
+        return {
+          data: result.decryptedData,
+          filename: metadata.filename || unpacked.metadata.filename,
+        };
+      }
 
       // Reconstruct FileMetadata for client-side Zero-Knowledge decryption
       const fileMetadata = {

@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
   ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
   BoltIcon,
   CheckBadgeIcon,
   ClipboardDocumentIcon,
+  DocumentIcon,
   InformationCircleIcon,
   KeyIcon,
   XCircleIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import {
   ZeroKnowledgeEncryption,
@@ -32,6 +35,10 @@ type AnyKeyAlgorithm = 'Kyber1024' | 'X25519' | 'Dilithium3' | 'Dilithium5' | 'E
 const StudioKeysBenchmarkPage: React.FC = () => {
   const { lang, t } = useLanguage();
   const limits = useAppLimits();
+  const signFileInputRef = useRef<HTMLInputElement>(null);
+  const signPrivInputRef = useRef<HTMLInputElement>(null);
+  const signPubInputRef = useRef<HTMLInputElement>(null);
+  const sigInputRef = useRef<HTMLInputElement>(null);
   const [signFileError, setSignFileError] = useState<BilingualMessage | null>(null);
 
   // Key Generator state
@@ -117,6 +124,30 @@ const StudioKeysBenchmarkPage: React.FC = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const importTextFile = async (
+    file: File | undefined,
+    setter: (v: string) => void,
+    inputRef: React.RefObject<HTMLInputElement | null>
+  ) => {
+    if (!file) return;
+    if (file.size > 256 * 1024) {
+      toast.error(t('Key/signature file is too large (max 256 KB).', 'Tệp khóa/chữ ký quá lớn (tối đa 256 KB).'));
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
+    try {
+      const txt = (await file.text()).trim();
+      if (txt) {
+        setter(txt);
+        setVerifyStatus(null);
+      }
+    } catch {
+      toast.error(t('Could not read file.', 'Không thể đọc tệp.'));
+    } finally {
+      if (inputRef.current) inputRef.current.value = '';
+    }
   };
 
   const handleGenerateKey = async () => {
@@ -412,7 +443,7 @@ const StudioKeysBenchmarkPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-secondary-700 dark:text-secondary-300">
               {t(
                 `File to Sign or Verify (up to ${formatLimitLabel(limits.localEncryptMaxMb)})`,
@@ -420,8 +451,10 @@ const StudioKeysBenchmarkPage: React.FC = () => {
               )}
             </label>
             <input
+              ref={signFileInputRef}
               type="file"
               data-testid="sign-file-input"
+              className="hidden"
               onChange={(e) => {
                 const picked = e.target.files?.[0] || null;
                 setVerifyStatus(null);
@@ -444,8 +477,55 @@ const StudioKeysBenchmarkPage: React.FC = () => {
                 setSignFileError(null);
                 setSignFile(picked);
               }}
-              className="block w-full text-xs text-secondary-600 dark:text-secondary-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-secondary-100 dark:file:bg-secondary-800 file:font-semibold"
             />
+            <div
+              className={
+                signFile
+                  ? 'flex items-center justify-between gap-3 rounded-lg border border-primary-300 dark:border-primary-700 bg-primary-50/70 dark:bg-primary-950/30 px-3 py-2'
+                  : 'flex items-center justify-between gap-3 rounded-lg border border-dashed border-secondary-300 dark:border-secondary-600 bg-secondary-50/60 dark:bg-secondary-800/40 px-3 py-2'
+              }
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  data-testid="sign-file-picker-btn"
+                  onClick={() => signFileInputRef.current?.click()}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-secondary-300 dark:border-secondary-500 bg-white dark:bg-secondary-700 text-secondary-800 dark:text-white hover:bg-secondary-100 dark:hover:bg-secondary-600 text-xs font-semibold shadow-sm transition-colors"
+                >
+                  <DocumentIcon className="h-3.5 w-3.5" />
+                  {signFile ? t('Change File', 'Đổi tệp') : t('Choose File', 'Chọn tệp')}
+                </button>
+                {signFile ? (
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-primary-700 dark:text-primary-300 truncate">
+                      {signFile.name}
+                    </div>
+                    <div className="text-[11px] text-secondary-500 dark:text-secondary-400">
+                      {ZeroKnowledgeEncryption.formatFileSize(signFile.size)}
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-xs text-secondary-500 dark:text-secondary-400 italic truncate">
+                    {t('No file chosen yet', 'Chưa chọn tệp nào')}
+                  </span>
+                )}
+              </div>
+              {signFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSignFile(null);
+                    setVerifyStatus(null);
+                    setSignFileError(null);
+                    if (signFileInputRef.current) signFileInputRef.current.value = '';
+                  }}
+                  aria-label={t('Clear selected file', 'Bỏ chọn tệp')}
+                  className="p-1 rounded text-secondary-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                >
+                  <XMarkIcon className="h-4 w-4" />
+                </button>
+              )}
+            </div>
             {signFileError && (
               <p
                 data-testid="sign-file-error"
@@ -458,20 +538,37 @@ const StudioKeysBenchmarkPage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <label className="font-semibold text-amber-700 dark:text-amber-400">
                   {t('Private Key (Used ONLY to Sign)', 'Khóa bí mật (CHỈ dùng khi bấm Ký tệp)')}
                 </label>
-                {signPrivKey && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    ref={signPrivInputRef}
+                    type="file"
+                    accept=".key,.pem,.txt,*/*"
+                    className="hidden"
+                    onChange={(e) => importTextFile(e.target.files?.[0], setSignPrivKey, signPrivInputRef)}
+                  />
                   <button
                     type="button"
-                    onClick={() => downloadText(signPrivKey, `${signAlgo}_sign_private.key`)}
-                    className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-0.5"
+                    onClick={() => signPrivInputRef.current?.click()}
+                    className="text-[11px] text-secondary-600 dark:text-secondary-300 hover:text-primary-600 dark:hover:text-primary-400 inline-flex items-center gap-0.5"
                   >
-                    <ArrowDownTrayIcon className="h-3 w-3" />
-                    {t('Save', 'Tải')}
+                    <ArrowUpTrayIcon className="h-3 w-3" />
+                    {t('Import', 'Nhập')}
                   </button>
-                )}
+                  {signPrivKey && (
+                    <button
+                      type="button"
+                      onClick={() => downloadText(signPrivKey, `${signAlgo}_sign_private.key`)}
+                      className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-0.5"
+                    >
+                      <ArrowDownTrayIcon className="h-3 w-3" />
+                      {t('Save', 'Tải')}
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 rows={3}
@@ -483,20 +580,37 @@ const StudioKeysBenchmarkPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <label className="font-semibold text-emerald-700 dark:text-emerald-400">
                   {t('Public Key (Used to Verify)', 'Khóa công khai (Dùng khi bấm Xác minh)')}
                 </label>
-                {signPubKey && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    ref={signPubInputRef}
+                    type="file"
+                    accept=".key,.pem,.txt,*/*"
+                    className="hidden"
+                    onChange={(e) => importTextFile(e.target.files?.[0], setSignPubKey, signPubInputRef)}
+                  />
                   <button
                     type="button"
-                    onClick={() => downloadText(signPubKey, `${signAlgo}_sign_public.key`)}
-                    className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                    onClick={() => signPubInputRef.current?.click()}
+                    className="text-[11px] text-secondary-600 dark:text-secondary-300 hover:text-primary-600 dark:hover:text-primary-400 inline-flex items-center gap-0.5"
                   >
-                    <ArrowDownTrayIcon className="h-3 w-3" />
-                    {t('Save', 'Tải')}
+                    <ArrowUpTrayIcon className="h-3 w-3" />
+                    {t('Import', 'Nhập')}
                   </button>
-                )}
+                  {signPubKey && (
+                    <button
+                      type="button"
+                      onClick={() => downloadText(signPubKey, `${signAlgo}_sign_public.key`)}
+                      className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                    >
+                      <ArrowDownTrayIcon className="h-3 w-3" />
+                      {t('Save', 'Tải')}
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 rows={3}
@@ -512,35 +626,52 @@ const StudioKeysBenchmarkPage: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <label className="font-semibold text-secondary-700 dark:text-secondary-300">
                 {t('Detached Signature (.sig Base64)', 'Chữ ký số tách biệt (.sig dạng Base64)')}
               </label>
-              {detachedSig && (
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => copyText(detachedSig, t('signature', 'chữ ký số'))}
-                    className="inline-flex items-center gap-1 text-secondary-600 dark:text-secondary-300 hover:text-primary-600"
-                  >
-                    <ClipboardDocumentIcon className="h-3.5 w-3.5" />
-                    {t('Copy', 'Sao chép')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadText(
-                        detachedSig,
-                        `${signFile?.name || 'document'}.${signAlgo.toLowerCase()}.sig`
-                      )
-                    }
-                    className="inline-flex items-center gap-1 text-primary-600 dark:text-primary-400 hover:underline font-medium"
-                  >
-                    <ArrowDownTrayIcon className="h-3.5 w-3.5" />
-                    {t('Download .sig', 'Tải file .sig')}
-                  </button>
-                </div>
-              )}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <input
+                  ref={sigInputRef}
+                  type="file"
+                  accept=".sig,.txt,*/*"
+                  className="hidden"
+                  onChange={(e) => importTextFile(e.target.files?.[0], setDetachedSig, sigInputRef)}
+                />
+                <button
+                  type="button"
+                  onClick={() => sigInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 text-secondary-600 dark:text-secondary-300 hover:text-primary-600 dark:hover:text-primary-400"
+                >
+                  <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+                  {t('Import .sig', 'Nhập .sig')}
+                </button>
+                {detachedSig && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => copyText(detachedSig, t('signature', 'chữ ký số'))}
+                      className="inline-flex items-center gap-1 text-secondary-600 dark:text-secondary-300 hover:text-primary-600"
+                    >
+                      <ClipboardDocumentIcon className="h-3.5 w-3.5" />
+                      {t('Copy', 'Sao chép')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadText(
+                          detachedSig,
+                          `${signFile?.name || 'document'}.${signAlgo.toLowerCase()}.sig`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-primary-600 dark:text-primary-400 hover:underline font-medium"
+                    >
+                      <ArrowDownTrayIcon className="h-3.5 w-3.5" />
+                      {t('Download .sig', 'Tải file .sig')}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             <textarea
               rows={3}

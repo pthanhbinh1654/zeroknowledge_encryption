@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
   CheckBadgeIcon,
   ExclamationTriangleIcon,
   EyeIcon,
@@ -32,6 +33,7 @@ const StudioDecryptPage: React.FC = () => {
   const { lang, t } = useLanguage();
   const limits = useAppLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const keyFileInputRef = useRef<HTMLInputElement>(null);
 
   const [rawBytes, setRawBytes] = useState<Uint8Array | null>(null);
   const [inspection, setInspection] = useState<ZkencInspection | null>(null);
@@ -40,6 +42,7 @@ const StudioDecryptPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [privateKey, setPrivateKey] = useState('');
+  const [importedKeyName, setImportedKeyName] = useState<string | null>(null);
   const [isDecrypting, setIsDecrypting] = useState(false);
   const [decryptError, setDecryptError] = useState<BilingualMessage | null>(null);
   const [decrypted, setDecrypted] = useState<{
@@ -73,6 +76,34 @@ const StudioDecryptPage: React.FC = () => {
       setRawBytes(null);
       setInspection(null);
       setInspectError(toFriendlyError(err, 'general'));
+    }
+  };
+
+  const handleImportKeyFile = async (file: File | undefined) => {
+    if (!file) return;
+    setDecryptError(null);
+    if (file.size > 256 * 1024) {
+      setDecryptError(
+        msg(
+          'Key file is too large (max 256 KB). Please select a valid .key, .pem, or .txt key file.',
+          'Tệp khóa quá lớn (tối đa 256 KB). Vui lòng chọn đúng tệp khóa .key, .pem hoặc .txt.'
+        )
+      );
+      if (keyFileInputRef.current) keyFileInputRef.current.value = '';
+      return;
+    }
+    try {
+      const text = (await file.text()).trim();
+      if (!text) {
+        setDecryptError(msg('The selected key file is empty.', 'Tệp khóa bạn chọn đang trống.'));
+        return;
+      }
+      setPrivateKey(text);
+      setImportedKeyName(file.name);
+    } catch {
+      setDecryptError(msg('Could not read the key file.', 'Không thể đọc tệp khóa này.'));
+    } finally {
+      if (keyFileInputRef.current) keyFileInputRef.current.value = '';
     }
   };
 
@@ -250,18 +281,48 @@ const StudioDecryptPage: React.FC = () => {
 
               {inspection.requiresPrivateKey ? (
                 <div>
-                  <label className="block text-xs font-semibold mb-1.5">
-                    {t(
-                      `Recipient ${inspection.keyWrapAlgorithm || 'Hybrid'} Private Key (Base64)`,
-                      `Khóa bí mật ${inspection.keyWrapAlgorithm || 'Hybrid'} (Base64)`
-                    )}
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-semibold">
+                      {t(
+                        `Recipient ${inspection.keyWrapAlgorithm || 'Hybrid'} Private Key (Base64)`,
+                        `Khóa bí mật ${inspection.keyWrapAlgorithm || 'Hybrid'} (Base64)`
+                      )}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {importedKeyName && (
+                        <span className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate max-w-[160px]">
+                          {importedKeyName}
+                        </span>
+                      )}
+                      <input
+                        ref={keyFileInputRef}
+                        data-testid="decrypt-privkey-file-input"
+                        type="file"
+                        accept=".key,.pem,.txt,.b64,*/*"
+                        className="hidden"
+                        onChange={(e) => handleImportKeyFile(e.target.files?.[0])}
+                      />
+                      <button
+                        type="button"
+                        data-testid="import-privkey-btn"
+                        onClick={() => keyFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-950/50 text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/60 text-[11px] font-semibold"
+                      >
+                        <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+                        {t('Import key file', 'Nhập tệp khóa')}
+                      </button>
+                    </div>
+                  </div>
                   <textarea
                     data-testid="decrypt-privkey-input"
                     rows={3}
                     value={privateKey}
-                    onChange={(e) => setPrivateKey(e.target.value)}
-                    placeholder={t('Paste Base64 private key', 'Dán khóa bí mật Base64')}
+                    onChange={(e) => {
+                      setPrivateKey(e.target.value);
+                      setImportedKeyName(null);
+                      if (decryptError) setDecryptError(null);
+                    }}
+                    placeholder={t('Paste Base64 private key or import a .key / .txt file above', 'Dán khóa bí mật Base64 hoặc bấm "Nhập tệp khóa" ở trên')}
                     className="w-full rounded-lg border border-secondary-300 dark:border-secondary-700 bg-white dark:bg-secondary-800 px-3 py-2 text-xs font-mono"
                   />
                 </div>

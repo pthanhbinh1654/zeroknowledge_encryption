@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import {
   MagnifyingGlassIcon,
@@ -6,6 +6,7 @@ import {
   DocumentTextIcon,
   EyeIcon,
   ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
   TrashIcon,
   PencilIcon,
   CalendarIcon,
@@ -59,6 +60,29 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
     data: Uint8Array;
     filename: string;
   } | null>(null);
+  const keyFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportKeyFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    setModalError(null);
+    if (picked.size > 256 * 1024) {
+      setModalError('Tệp khóa quá lớn (tối đa 256 KB). Vui lòng chọn đúng tệp khóa.');
+      if (keyFileInputRef.current) keyFileInputRef.current.value = '';
+      return;
+    }
+    try {
+      const txt = (await picked.text()).trim();
+      if (!txt) {
+        setModalError('Tệp khóa đang trống.');
+        return;
+      }
+      setPrivateKeyText(txt);
+    } catch {
+      setModalError('Không thể đọc tệp khóa.');
+    } finally {
+      if (keyFileInputRef.current) keyFileInputRef.current.value = '';
+    }
+  };
 
   const isHybrid = Boolean(file?.useKeyWrap || file?.metadata?.useKeyWrap);
   const kemLabel = file?.keyWrapAlgorithm || file?.metadata?.keyWrapAlgorithm || 'Kyber1024 / X25519';
@@ -174,9 +198,26 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
             <div>
               {isHybrid ? (
                 <>
-                  <label className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-2">
-                    Khóa bí mật {kemLabel}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="text-sm font-medium text-secondary-700 dark:text-secondary-300">
+                      Khóa bí mật {kemLabel}
+                    </label>
+                    <input
+                      ref={keyFileInputRef}
+                      type="file"
+                      accept=".key,.pem,.txt,.b64,*/*"
+                      className="hidden"
+                      onChange={(e) => handleImportKeyFile(e.target.files?.[0])}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => keyFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-950/50 text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/60 text-xs font-semibold"
+                    >
+                      <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+                      Nhập tệp khóa
+                    </button>
+                  </div>
                   <textarea
                     data-testid="vault-decrypt-privkey-input"
                     rows={4}
@@ -186,7 +227,7 @@ const DecryptModal: React.FC<DecryptModalProps> = ({ file, isOpen, onClose, onDe
                       if (modalError) setModalError(null);
                     }}
                     className="w-full p-3 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-800 text-secondary-900 dark:text-white text-xs font-mono focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                    placeholder={`Dán khóa bí mật ${kemLabel} đã lưu khi mã hóa...`}
+                    placeholder={`Dán khóa bí mật ${kemLabel} hoặc bấm "Nhập tệp khóa" ở trên...`}
                     autoFocus
                   />
                 </>
