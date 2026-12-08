@@ -84,7 +84,10 @@ const LoginPage: React.FC = () => {
         setDevelopmentOTP((response as any).development_otp || null);
       } else if ((response as any)?.require_verification) {
         navigate('/verify-email', {
-          state: { email: (response as any).email || formData.email },
+          state: {
+            email: (response as any).email || formData.email,
+            developmentOtp: (response as any).development_otp || null,
+          },
           replace: true,
         });
       } else {

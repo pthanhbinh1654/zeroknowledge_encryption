@@ -321,11 +321,20 @@ async def login_user(login_data: UserLogin, request: Request):
             )
 
         if not user.get("is_verified", False):
+            otp_code = otp_service.create_otp(
+                user_id=user_id,
+                purpose="registration",
+                email=user["email"],
+                username=user.get("username", ""),
+                ip_address=client_ip,
+                user_agent=request.headers.get("user-agent"),
+            )
             return {
                 "success": False,
-                "message": "Tài khoản chưa được xác thực",
+                "message": "Tài khoản chưa được xác thực. Mã OTP mới đã được gửi đến email của bạn.",
                 "require_verification": True,
                 "email": user["email"],
+                "development_otp": _dev_otp_if_unconfigured(otp_code),
             }
 
         if not user.get("is_active", True):
