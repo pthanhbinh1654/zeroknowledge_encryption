@@ -208,9 +208,16 @@ async def get_user_settings(
                     if key not in settings[category]:
                         settings[category][key] = default_value
 
+        from app.services.email_service import email_service
+
+        response_data = {
+            **settings,
+            "smtp_configured": email_service.is_configured(),
+        }
+
         return {
             "success": True,
-            "data": settings
+            "data": response_data
         }
 
     except HTTPException:

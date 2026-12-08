@@ -419,13 +419,26 @@ const SettingsPage: React.FC = () => {
                   );
                 })}
 
-                <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 pt-1">
+                <div
+                  data-testid="smtp-status-notice"
+                  className={clsx(
+                    'flex items-center gap-2 text-xs pt-1',
+                    userSettings?.smtp_configured
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  )}
+                >
                   <InformationCircleIcon className="h-4 w-4 shrink-0" />
                   <span>
-                    {t(
-                      'Emails only send when SMTP_SERVER & SMTP_USERNAME are configured on server.',
-                      'Email chỉ gửi khi server cấu hình SMTP_SERVER & SMTP_USERNAME.'
-                    )}
+                    {userSettings?.smtp_configured
+                      ? t(
+                          'SMTP is configured on this server — 2FA OTP and notification emails are active.',
+                          'Server đã cấu hình SMTP — email mã OTP 2FA và thông báo đang hoạt động.'
+                        )
+                      : t(
+                          'Emails only send when SMTP_SERVER, SMTP_USERNAME & SMTP_PASSWORD are configured on server.',
+                          'Email chỉ gửi khi server cấu hình SMTP_SERVER, SMTP_USERNAME & SMTP_PASSWORD.'
+                        )}
                   </span>
                 </div>
               </div>

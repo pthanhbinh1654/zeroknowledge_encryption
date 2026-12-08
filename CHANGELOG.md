@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.2] — Hardware-Adaptive Limits, Handoff UX Upgrades & Verified SMTP Delivery
+
+### Added
+- **Hardware-Adaptive File Limits (`GET /api/limits` + `useAppLimits()`):** Backend auto-measures real host RAM and free disk (`ctypes` on Windows / `/proc/meminfo` on Linux + `shutil.disk_usage`) and frontend measures browser memory (`deviceMemory` / `jsHeapSizeLimit`), enforcing `min(client, server)` immediately on file selection/drop across every page (up to `500 MB` Vault/Send/Dropzone, `100 MB` `.locked.html`, `1 GB` `.zkenc` on desktop; auto-tightening on low-RAM hosts).
+- **Sent Secret Link Session History (`SendDropPage.tsx`):** Persists created links in `sessionStorage` across reloads with live read-only status badges (`X/Y left` vs `Opened / Burned`), 1-click refresh, copy, and clear actions.
+- **Multi-File Receive Dropzone (`SubmitDropzonePage.tsx`):** Supports selecting/dropping multiple files at once with per-file size/slot guards and sequential ML-KEM-1024 encrypted upload progress.
+- **Bilingual `.locked.html` (`self_decrypting_html.ts`):** Matches the active web language (`EN` / `VI`) on generation and includes a zero-network offline `EN / VI` toggle button inside the standalone file.
+- **Key File Import & Dark Mode Polish:** Added `.key`/`.pem`/`.txt`/`.sig` file import across `/decrypt`, Vault `DecryptModal`, `/encrypt`, and `/keys`, plus a high-contrast custom signing file picker and native `color-scheme: light / dark`.
+
+### Fixed
+- **Manual-Only Decryption Downloads:** Removed surprise auto-downloads across `/s/:id`, `/request`, Vault `/files`, and `.locked.html`; all decryption flows verify integrity in memory first and wait for an explicit Download click. Pinned Copy/Download actions above long revealed secrets on `/s/:id`.
+- **Chunked (>50 MB) Vault Save & Guest Visibility:** `/encrypt` now stores chunked >50 MB files in Vault as self-contained `.zkenc` containers (`FileService.downloadAndDecryptFile` auto-unpacks & calls `decryptLargeFile`) and shows a clear sign-in-to-Vault link when unauthenticated.
+- **2FA Login Redirect & Plain-Language Bilingual Feedback:** Fixed `PublicRoute`/`ProtectedRoute` unmounting `LoginPage` during 2FA submit, unified friendly errors in `userFeedback.ts`, and eliminated duplicate toast + inline errors across pages including `VerifyOTPPage`.
+- **Real SMTP Delivery (`email_service.py`, `auth.py`, `encrypted_file.py`):** Added UTF-8 Vietnamese MIME encoding, port `465` (`SMTP_SSL`) + `SMTP_USE_TLS` support, fixed empty `to_email` in Vault file upload notifications, enforced user notification toggles in Settings, hid `development_otp` when real SMTP is configured, surfaced live `smtp_configured` status in Settings, and added a real in-process TCP SMTP integration test suite (`test_smtp_email_delivery.py`).
+
 ## [1.1.1] — UX Polish, Live QA Hardening & Frontend Slim-Down
 
 ### Changed & Improved

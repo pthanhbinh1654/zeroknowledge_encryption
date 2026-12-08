@@ -38,6 +38,7 @@ export interface UserSettings {
     language: string;
     timezone: string;
   };
+  smtp_configured?: boolean;
 }
 
 export class UserService {

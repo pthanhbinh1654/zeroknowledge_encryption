@@ -222,18 +222,31 @@ async def upload_and_encrypt_file(
                 detail=result.message
             )
 
-        # Send file encrypted notification email
+        # Send file encrypted notification email (respecting user notification preferences)
         try:
             from app.services.email_service import email_service
-            file_size_mb = round(file_size / (1024 * 1024), 2)
-            email_service.send_file_encrypted_notification(
-                to_email=(getattr(current_user, 'email', None) or current_user.get('email', '')),
-                username=(getattr(current_user, 'username', None) or current_user.get('username', '')),
-                filename=file.filename or "unknown",
-                file_size=f"{file_size_mb} MB",
-                algorithm=(request.encryption_algorithm.value if hasattr(request.encryption_algorithm, 'value') else str(request.encryption_algorithm)),
-                file_id=result.file_id
-            )
+            from app.services.user_service import user_service
+            user_doc = user_service.get_user_by_id(user_id)
+            if email_service.should_send_notification(user_doc, "file_activity"):
+                file_size_mb = round(file_size / (1024 * 1024), 2)
+                recipient_email = (
+                    (user_doc or {}).get("email")
+                    or getattr(current_user, "email", None)
+                    or (current_user.get("email", "") if isinstance(current_user, dict) else "")
+                )
+                recipient_name = (
+                    (user_doc or {}).get("username")
+                    or getattr(current_user, "username", None)
+                    or (current_user.get("username", "") if isinstance(current_user, dict) else "")
+                )
+                email_service.send_file_encrypted_notification(
+                    to_email=recipient_email,
+                    username=recipient_name,
+                    filename=file.filename or "unknown",
+                    file_size=f"{file_size_mb} MB",
+                    algorithm=(request.encryption_algorithm.value if hasattr(request.encryption_algorithm, 'value') else str(request.encryption_algorithm)),
+                    file_id=result.file_id
+                )
         except Exception as e:
             logger.warning(f"Failed to send file encrypted notification email: {e}")
             # Don't fail upload if email fails

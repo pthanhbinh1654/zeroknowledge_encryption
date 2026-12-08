@@ -127,6 +127,7 @@ class Settings(BaseSettings):
     # Email (tùy chọn — bỏ qua OTP email khi chưa cấu hình SMTP)
     SMTP_SERVER: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
+    SMTP_USE_TLS: bool = True
     SMTP_USERNAME: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     FROM_EMAIL: Optional[str] = None

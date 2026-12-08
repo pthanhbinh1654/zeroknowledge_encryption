@@ -11,9 +11,11 @@ import re
 import smtplib
 import ssl
 from datetime import datetime, timezone
+from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Any, Dict
+from email.utils import formataddr
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -21,25 +23,53 @@ _PLACEHOLDER_VALUES = {"", "<CHANGE_ME>", "changeme"}
 
 
 class EmailService:
-    """SMTP email service — credentials loaded from environment variables."""
+    """SMTP email service — credentials loaded dynamically from settings."""
 
-    def __init__(self):
+    def _cfg(self) -> Dict[str, Any]:
         from app.core.config import settings
 
-        self.smtp_server = settings.SMTP_SERVER
-        self.smtp_port = settings.SMTP_PORT
-        self.smtp_username = settings.SMTP_USERNAME or ""
-        self.smtp_password = settings.SMTP_PASSWORD or ""
-        self.from_email = settings.FROM_EMAIL or settings.SMTP_USERNAME or ""
-        self.from_name = settings.FROM_NAME
+        username = (settings.SMTP_USERNAME or "").strip()
+        password = (settings.SMTP_PASSWORD or "").strip()
+        return {
+            "server": (settings.SMTP_SERVER or "").strip(),
+            "port": int(settings.SMTP_PORT or 587),
+            "use_tls": bool(getattr(settings, "SMTP_USE_TLS", True)),
+            "username": username,
+            "password": password,
+            "from_email": (settings.FROM_EMAIL or username or "").strip(),
+            "from_name": (settings.FROM_NAME or "Zero-Knowledge Encryption System").strip(),
+        }
 
     def is_configured(self) -> bool:
         """Return True only when real SMTP credentials are configured."""
+        cfg = self._cfg()
         return (
-            bool(self.smtp_server)
-            and self.smtp_username not in _PLACEHOLDER_VALUES
-            and self.smtp_password not in _PLACEHOLDER_VALUES
+            bool(cfg["server"])
+            and cfg["username"] not in _PLACEHOLDER_VALUES
+            and cfg["password"] not in _PLACEHOLDER_VALUES
         )
+
+    def should_send_notification(
+        self, user: Optional[Dict[str, Any]], category: str
+    ) -> bool:
+        """Respect user notification preferences saved in Settings."""
+        if not user:
+            return True
+        user_settings = user.get("settings") or {}
+        notif = user_settings.get("notifications") or {}
+        sec = user_settings.get("security") or {}
+
+        # Master email switch gates all non-OTP notifications
+        if notif.get("email_enabled") is False:
+            return False
+
+        if category == "login":
+            return sec.get("login_notifications", True) is not False
+        if category == "security":
+            return notif.get("security_alerts", True) is not False
+        if category == "file_activity":
+            return notif.get("email_enabled", True) is not False
+        return True
 
     def send_otp_email(
         self,
@@ -223,26 +253,37 @@ class EmailService:
         return self._send_email(to_email, subject, html_content)
 
     def _send_email(self, to_email: str, subject: str, html_content: str) -> bool:
-        """Send email using SMTP with timeout; skip cleanly when SMTP is unconfigured."""
+        """Send UTF-8 HTML email via SMTP (SSL 465 / STARTTLS / plain local relay)."""
         if not to_email or not self.is_configured():
             logger.debug(
                 "SMTP credentials not configured; skipping outbound email delivery"
             )
             return False
+        cfg = self._cfg()
         try:
             message = MIMEMultipart("alternative")
-            message["Subject"] = subject
-            message["From"] = f"{self.from_name} <{self.from_email}>"
+            message["Subject"] = Header(subject, "utf-8")
+            message["From"] = formataddr(
+                (str(Header(cfg["from_name"], "utf-8")), cfg["from_email"])
+            )
             message["To"] = to_email
-            message.attach(MIMEText(html_content, "html"))
+            message.attach(MIMEText(html_content, "html", "utf-8"))
 
             context = ssl.create_default_context()
-            with smtplib.SMTP(
-                self.smtp_server, self.smtp_port, timeout=10
-            ) as server:
-                server.starttls(context=context)
-                server.login(self.smtp_username, self.smtp_password)
-                server.sendmail(self.from_email, to_email, message.as_string())
+            if cfg["port"] == 465 and cfg["use_tls"]:
+                with smtplib.SMTP_SSL(
+                    cfg["server"], cfg["port"], context=context, timeout=10
+                ) as server:
+                    server.login(cfg["username"], cfg["password"])
+                    server.sendmail(cfg["from_email"], to_email, message.as_string())
+            else:
+                with smtplib.SMTP(cfg["server"], cfg["port"], timeout=10) as server:
+                    server.ehlo()
+                    if cfg["use_tls"]:
+                        server.starttls(context=context)
+                        server.ehlo()
+                    server.login(cfg["username"], cfg["password"])
+                    server.sendmail(cfg["from_email"], to_email, message.as_string())
 
             logger.info(f"Email sent successfully to {to_email}")
             return True

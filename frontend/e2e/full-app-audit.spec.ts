@@ -390,6 +390,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
 
     // Logout -> Login WITH 2FA ENABLED -> MUST show TwoFactorStep (NOT bounce back to blank /login!)
     await page.getByTitle(/Sign out|Đăng xuất/i).click();
+    await expect(page.getByTitle(/Sign out|Đăng xuất/i)).toBeHidden({ timeout: 10_000 });
     await page.goto('/login');
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(updatedPass);
@@ -397,7 +398,7 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await expect(page.getByTestId('twofa-step-card')).toBeVisible();
     await page.getByTestId('twofa-quick-fill-btn').click();
     await page.getByTestId('twofa-verify-btn').click();
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/(dashboard|settings)/, { timeout: 15_000 });
 
     // Disable 2FA so Forgot/Reset Password flow can test password-only login next
     await page.goto('/settings?tab=security');

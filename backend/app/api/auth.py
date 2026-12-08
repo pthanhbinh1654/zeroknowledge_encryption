@@ -84,6 +84,13 @@ class LogoutRequest(BaseModel):
     logout_all: bool = False
 
 
+def _dev_otp_if_unconfigured(otp_code: Optional[str]) -> Optional[str]:
+    """Only expose development OTP in API responses when running in dev WITHOUT real SMTP."""
+    if settings.ENVIRONMENT == "development" and not email_service.is_configured():
+        return otp_code
+    return None
+
+
 @router.post("/register", dependencies=[Depends(require_rate_limit("register"))])
 async def register_user(user_data: UserRegister, request: Request):
     """Đăng ký user mới với OTP verification."""
@@ -172,9 +179,7 @@ async def register_user(user_data: UserRegister, request: Request):
                 "email": str(user_data.email),
                 "require_otp": True,
                 "email_verification_required": True,
-                "development_otp": (
-                    otp_code if settings.ENVIRONMENT == "development" else None
-                ),
+                "development_otp": _dev_otp_if_unconfigured(otp_code),
             }
 
         return {
@@ -351,9 +356,7 @@ async def login_user(login_data: UserLogin, request: Request):
                     "message": "OTP required for login",
                     "require_otp": True,
                     "email": user["email"],
-                    "development_otp": (
-                        otp_code if settings.ENVIRONMENT == "development" else None
-                    ),
+                    "development_otp": _dev_otp_if_unconfigured(otp_code),
                 }
 
             otp_verify = otp_service.verify_otp(
@@ -396,13 +399,14 @@ async def login_user(login_data: UserLogin, request: Request):
         try:
             from app.services.email_service import email_service
 
-            email_service.send_login_notification(
-                to_email=user["email"],
-                username=user["username"],
-                ip_address=client_ip,
-                user_agent=request.headers.get("user-agent", ""),
-                login_time=_utc_now(),
-            )
+            if email_service.should_send_notification(user, "login"):
+                email_service.send_login_notification(
+                    to_email=user["email"],
+                    username=user["username"],
+                    ip_address=client_ip,
+                    user_agent=request.headers.get("user-agent", ""),
+                    login_time=_utc_now(),
+                )
         except Exception as e:
             logger.warning(f"Failed to send login notification email: {e}")
 
@@ -520,9 +524,7 @@ async def request_otp(otp_request: OTPRequest, request: Request):
         return {
             "success": True,
             "message": "If the email exists, an OTP has been sent",
-            "development_otp": (
-                otp_code if settings.ENVIRONMENT == "development" else None
-            ),
+            "development_otp": _dev_otp_if_unconfigured(otp_code),
         }
     except HTTPException:
         raise
@@ -558,9 +560,7 @@ async def request_password_reset(otp_request: OTPRequest, request: Request):
         return {
             "success": True,
             "message": "OTP đã được gửi đến email của bạn",
-            "development_otp": (
-                otp_code if settings.ENVIRONMENT == "development" else None
-            ),
+            "development_otp": _dev_otp_if_unconfigured(otp_code),
         }
     except HTTPException:
         raise
@@ -679,11 +679,12 @@ async def reset_password(reset_data: PasswordReset, request: Request):
         try:
             from app.services.email_service import email_service
 
-            email_service.send_password_change_notification(
-                to_email=user["email"],
-                username=user["username"],
-                change_time=_utc_now(),
-            )
+            if email_service.should_send_notification(user, "security"):
+                email_service.send_password_change_notification(
+                    to_email=user["email"],
+                    username=user["username"],
+                    change_time=_utc_now(),
+                )
         except Exception as e:
             logger.warning(f"Failed to send password changed notification email: {e}")
 
