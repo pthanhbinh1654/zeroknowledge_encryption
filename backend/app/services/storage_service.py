@@ -21,7 +21,10 @@ from minio import Minio
 from minio.error import S3Error
 import json
 import asyncio
+import logging
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 from ..core.config import settings
 from ..core.minio_client import get_minio_client
@@ -192,8 +195,8 @@ class StorageService:
         for path in storage_paths.values():
             try:
                 self.minio_client.remove_object(self.bucket_name, path)
-            except Exception:
-                pass  # Ignore errors during cleanup
+            except Exception as cleanup_err:
+                logger.debug(f"Partial upload cleanup skipped for {path}: {cleanup_err}")
 
 
 # Global instance

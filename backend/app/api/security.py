@@ -11,6 +11,8 @@ from datetime import datetime, timedelta
 import csv
 import io
 import logging
+import re
+from urllib.parse import quote
 
 from app.core.security import get_current_user
 from app.models.user import UserInDB
@@ -231,11 +233,18 @@ async def export_audit_logs(
             yield output.getvalue()
         
         filename = f"security_audit_logs_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        
+        ascii_safe = re.sub(r'[^\x20-\x7E]|["\\\r\n]', "_", filename)
+        utf8_quoted = quote(filename, safe="")
+
         return StreamingResponse(
             generate(),
-            media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename={filename}"}
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{ascii_safe}"; '
+                    f"filename*=UTF-8''{utf8_quoted}"
+                )
+            },
         )
         
     except HTTPException:

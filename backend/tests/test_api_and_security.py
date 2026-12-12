@@ -446,10 +446,13 @@ class TestUserActivityAnalyticsAndAuditSecurity:
         )
         assert audit_res.status_code == 200
 
-        # Export CSV must neutralize leading '=' formula injection
+        # Export CSV must neutralize leading '=' formula injection and use RFC 5987 headers
         export_res = client.get("/api/security/audit-logs/export", headers=headers)
         assert export_res.status_code == 200
         assert "'=CMD|" in export_res.text
+        cd = export_res.headers.get("content-disposition", "")
+        assert 'attachment; filename="' in cd
+        assert "filename*=UTF-8''" in cd
 
         # Dashboard & analytics endpoints
         dash_res = client.get("/api/dashboard/stats", headers=headers)
@@ -465,3 +468,20 @@ class TestUserActivityAnalyticsAndAuditSecurity:
         adv = client.get("/api/analytics/advanced", headers=headers)
         assert adv.status_code == 200
         assert "overview" in adv.json()["data"]
+
+    def test_auth_anti_enumeration(self, client: TestClient):
+        """Login and password-reset endpoints must not leak whether an email exists."""
+        unknown_login = client.post(
+            "/api/auth/login",
+            json={"email": "nonexistent-user@example.com", "password": "test-wrong-password-1"},
+        )
+        assert unknown_login.status_code == 401
+
+        unknown_reset = client.post(
+            "/api/auth/request-password-reset",
+            json={"email": "nonexistent-user@example.com", "purpose": "password_reset"},
+        )
+        assert unknown_reset.status_code == 200
+        body = unknown_reset.json()
+        assert body["success"] is True
+        assert body["development_otp"] is None

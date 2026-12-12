@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarIcon,
@@ -15,20 +15,22 @@ const ProfilePage: React.FC = () => {
   const { user } = useAuth();
   const { t, lang } = useLanguage();
   const [stats, setStats] = useState<UserStats | null>(null);
+  const [statsError, setStatsError] = useState(false);
+
+  const loadStats = useCallback(async () => {
+    setStatsError(false);
+    try {
+      const res = await UserService.getUserStats();
+      setStats(res);
+    } catch {
+      setStats(null);
+      setStatsError(true);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    UserService.getUserStats()
-      .then((res) => {
-        if (active) setStats(res);
-      })
-      .catch(() => {
-        if (active) setStats(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadStats();
+  }, [loadStats]);
 
   const formatDate = (iso?: string) => {
     if (!iso) return '—';
@@ -92,14 +94,32 @@ const ProfilePage: React.FC = () => {
             </Link>
           </div>
 
+          {statsError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <span>
+                {t('Could not fetch Vault usage statistics.', 'Không thể tải thống kê dung lượng Vault.')}
+              </span>
+              <button
+                type="button"
+                onClick={loadStats}
+                className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
+              >
+                {t('Retry', 'Thử lại')}
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-secondary-100 dark:border-secondary-800">
             <div className="p-3.5 rounded-xl bg-secondary-50 dark:bg-secondary-950 border border-secondary-200 dark:border-secondary-800">
               <div className="text-xs text-secondary-500">{t('Vault Files', 'Số tệp trong Vault')}</div>
-              <div className="text-xl font-bold mt-1">{stats?.total_files ?? 0}</div>
+              <div className="text-xl font-bold mt-1">{statsError ? '—' : (stats?.total_files ?? 0)}</div>
             </div>
             <div className="p-3.5 rounded-xl bg-secondary-50 dark:bg-secondary-950 border border-secondary-200 dark:border-secondary-800">
               <div className="text-xs text-secondary-500">{t('Encrypted Storage', 'Dung lượng đã lưu')}</div>
-              <div className="text-xl font-bold mt-1">{formatBytes(stats?.total_size ?? 0)}</div>
+              <div className="text-xl font-bold mt-1">{statsError ? '—' : formatBytes(stats?.total_size ?? 0)}</div>
             </div>
             <div className="p-3.5 rounded-xl bg-secondary-50 dark:bg-secondary-950 border border-secondary-200 dark:border-secondary-800">
               <div className="text-xs text-secondary-500">{t('Last Sign-In', 'Đăng nhập gần nhất')}</div>

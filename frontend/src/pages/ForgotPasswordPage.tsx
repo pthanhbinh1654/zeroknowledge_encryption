@@ -63,7 +63,7 @@ const ForgotPasswordPage: React.FC = () => {
       if (response.success) {
         setDevOtp(response.development_otp || null);
         setIsSuccess(true);
-        toast.success('OTP đã được gửi! Vui lòng kiểm tra email.');
+        toast.success('Nếu email tồn tại trong hệ thống, mã OTP đã được gửi.');
       } else {
         setError('Không thể gửi yêu cầu đặt lại mật khẩu');
         toast.error('Không thể gửi yêu cầu đặt lại mật khẩu');
@@ -75,9 +75,7 @@ const ForgotPasswordPage: React.FC = () => {
       let errorMessage = 'Không thể gửi yêu cầu đặt lại mật khẩu';
       
       // Xử lý các loại lỗi cụ thể
-      if (error.response?.status === 404) {
-        errorMessage = 'Email không tồn tại trong hệ thống';
-      } else if (error.response?.status === 422) {
+      if (error.response?.status === 422) {
         errorMessage = 'Email không hợp lệ';
       } else if (error.response?.status === 429) {
         errorMessage = 'Quá nhiều lần thử. Vui lòng thử lại sau';

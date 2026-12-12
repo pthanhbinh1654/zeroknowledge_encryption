@@ -55,7 +55,7 @@ describe('Zero-Knowledge Handoff Crypto (#key Drops & Offline .locked.html)', ()
     const plaintext = new TextEncoder().encode('Top Secret Contract PDF Bytes 2026 🔐');
     const { html, filename, payload } = await createSelfDecryptingHtml(plaintext, {
       filename: 'contract<script>alert(1)</script>.pdf',
-      password: 'OfflineVaultPassword!99',
+      password: 'test-OfflineVaultPassword!99',
       senderNote: 'Open offline </script><img src=x onerror=alert(1)>',
       passwordHint: 'Our project year',
       iterations: 50000,
@@ -73,7 +73,7 @@ describe('Zero-Knowledge Handoff Crypto (#key Drops & Offline .locked.html)', ()
 
     const keyMaterial = await crypto.subtle.importKey(
       'raw',
-      new TextEncoder().encode('OfflineVaultPassword!99'),
+      new TextEncoder().encode('test-OfflineVaultPassword!99'),
       'PBKDF2',
       false,
       ['deriveKey']

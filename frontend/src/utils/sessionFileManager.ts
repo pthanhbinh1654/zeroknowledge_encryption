@@ -109,16 +109,20 @@ class SessionFileManager {
   }
 
   // Get all files from session and MongoDB with enhanced error handling
-  static async getFiles(): Promise<SessionFile[]> {
+  static async getFiles(options?: { throwOnServerError?: boolean }): Promise<SessionFile[]> {
+    const throwOnServerError = Boolean(options?.throwOnServerError);
     try {
       this.checkStorageVersion();
 
       // First, try to load from MongoDB
       let mongoFiles: SessionFile[] = [];
       try {
-        mongoFiles = await this.loadFromMongoDB();
+        mongoFiles = await this.loadFromMongoDB(throwOnServerError);
         console.log(`Loaded ${mongoFiles.length} files from MongoDB`);
       } catch (error) {
+        if (throwOnServerError) {
+          throw error;
+        }
         console.warn('Failed to load from MongoDB, using session storage only:', error);
       }
 
@@ -161,6 +165,9 @@ class SessionFileManager {
 
       return mergedFiles;
     } catch (error) {
+      if (throwOnServerError) {
+        throw error;
+      }
       console.error('Error loading files:', error);
 
       // Try to restore from backup
@@ -307,7 +314,7 @@ class SessionFileManager {
   }
 
   // Load files from MongoDB
-  private static async loadFromMongoDB(): Promise<SessionFile[]> {
+  private static async loadFromMongoDB(throwOnError = false): Promise<SessionFile[]> {
     try {
       // Check if user is authenticated first
       const token = localStorage.getItem('access_token');
@@ -377,7 +384,10 @@ class SessionFileManager {
           isPersisted: true
         };
       });
-    } catch {
+    } catch (err) {
+      if (throwOnError) {
+        throw err;
+      }
       console.log('MongoDB not available, using local storage only');
       return [];
     }

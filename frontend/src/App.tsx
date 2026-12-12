@@ -61,7 +61,11 @@ const App: React.FC = () => {
         <LanguageProvider>
           <Router basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
             <AuthProvider>
-              <Toaster position="top-right" />
+              <Toaster
+                position="top-right"
+                containerStyle={{ top: 68 }}
+                toastOptions={{ duration: 4000 }}
+              />
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   {/* Public Authentication Routes (optional Self-Hosted Vault) */}

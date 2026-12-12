@@ -57,7 +57,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'folder-password-123',
+        password: 'test-folder-password-123',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -72,7 +72,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'folder-password-123'
+        'test-folder-password-123'
       );
 
       // Giải nén và kiểm tra cấu trúc
@@ -104,7 +104,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'content-password',
+        password: 'test-content-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -113,7 +113,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'content-password'
+        'test-content-password'
       );
 
       // Giải nén và kiểm tra nội dung
@@ -137,7 +137,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'complex-password',
+        password: 'test-complex-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -154,7 +154,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'complex-password'
+        'test-complex-password'
       );
 
       // Giải nén và kiểm tra cấu trúc phức tạp
@@ -179,7 +179,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'Camellia-CTR+HMAC' as const,
-        password: 'path-password',
+        password: 'test-path-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -188,7 +188,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'path-password'
+        'test-path-password'
       );
 
       // Giải nén và kiểm tra paths
@@ -217,7 +217,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'empty-password',
+        password: 'test-empty-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -233,7 +233,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'special-password-🔐',
+        password: 'test-special-password-🔐',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -245,7 +245,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'special-password-🔐'
+        'test-special-password-🔐'
       );
 
       // Giải nén và kiểm tra file với tên đặc biệt
@@ -263,7 +263,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'large-files-password',
+        password: 'test-large-files-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -277,7 +277,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'large-files-password'
+        'test-large-files-password'
       );
 
       // Giải nén và kiểm tra file lớn
@@ -315,7 +315,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'structure-password',
+        password: 'test-structure-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -324,7 +324,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'structure-password'
+        'test-structure-password'
       );
 
       // Giải nén và so sánh cấu trúc
@@ -352,7 +352,7 @@ describe('Folder Handling Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'checksum-password',
+        password: 'test-checksum-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -361,7 +361,7 @@ describe('Folder Handling Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'checksum-password'
+        'test-checksum-password'
       );
 
       // Giải nén và kiểm tra checksum

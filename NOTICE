@@ -1,0 +1,11 @@
+ZK-PQC Handoff (Zero-Knowledge Post-Quantum Encryption)
+Copyright (c) 2025-2026 pthanhbinh1654
+
+Licensed under the MIT License (see LICENSE).
+
+This product includes open-source software licensed under permissive licenses
+(MIT / Apache-2.0 / BSD-3-Clause / ISC), including:
+- @noble/post-quantum, @noble/ciphers, @noble/curves, @noble/hashes (MIT)
+- React, React Router, TanStack Query, Tailwind CSS, Headless UI, Heroicons (MIT)
+- FastAPI, Pydantic, Uvicorn, Cryptography (MIT / Apache-2.0 / BSD-3-Clause)
+- JSZip (MIT), Vitest (MIT), Playwright (Apache-2.0), Pytest (MIT)

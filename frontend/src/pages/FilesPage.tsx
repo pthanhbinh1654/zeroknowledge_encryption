@@ -15,7 +15,8 @@ import {
   EyeSlashIcon,
   CheckIcon,
   XMarkIcon,
-  ArrowPathIcon
+  ArrowPathIcon,
+  ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { format, formatDistance } from 'date-fns';
 import { vi } from 'date-fns/locale';
@@ -325,6 +326,7 @@ const FilesPage: React.FC = () => {
 
   const [files, setFiles] = useState<SessionFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAlgorithm, setSelectedAlgorithm] = useState('');
   const [availableAlgorithms, setAvailableAlgorithms] = useState<string[]>([]);
@@ -332,12 +334,19 @@ const FilesPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalFiles, setTotalFiles] = useState(0);
-  
+
   // Modals
   const [decryptModal, setDecryptModal] = useState<{
     isOpen: boolean;
     file: SessionFile | null;
   }>({ isOpen: false, file: null });
+
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | { mode: 'single'; fileId: string; filename: string }
+    | { mode: 'bulk'; count: number }
+    | null
+  >(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   
   const [editingFile, setEditingFile] = useState<{
     id: string;
@@ -361,23 +370,20 @@ const FilesPage: React.FC = () => {
   const fetchFiles = useCallback(async (page: number = 1, search?: string, algorithm?: string) => {
     try {
       setIsLoading(true);
+      setFetchError(null);
 
-      // Use async session file manager to load from MongoDB + session
-      const allFiles = await SessionFileManager.getFiles();
+      // Use async session file manager to load from Vault API + session (surface backend errors!)
+      const allFiles = await SessionFileManager.getFiles({ throwOnServerError: true });
       const result = SessionFileManager.getFilesWithPaginationFromArray(allFiles, page, 10, search, algorithm);
 
       setFiles(result.files);
       setCurrentPage(result.currentPage);
       setTotalPages(result.totalPages);
       setTotalFiles(result.total);
-
-      // If no files, show helpful message
-      if (result.total === 0 && !search && !algorithm) {
-        console.log('No encrypted files found. Encrypt some files first!');
-      }
     } catch (error: any) {
       console.error('Failed to fetch session files:', error);
-      toast.error(`Lỗi tải danh sách file: ${error.message}`);
+      const errMsg = error?.response?.data?.detail || error?.message || 'Không thể kết nối máy chủ Kho Vault';
+      setFetchError(errMsg);
       setFiles([]);
       setTotalFiles(0);
       setTotalPages(1);
@@ -475,23 +481,46 @@ const FilesPage: React.FC = () => {
     }
   };
 
-  const handleDeleteFile = async (fileId: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa file này?')) return;
+  const handleDeleteFile = (fileId: string) => {
+    const target = files.find((f) => f.id === fileId);
+    setDeleteConfirm({
+      mode: 'single',
+      fileId,
+      filename: target?.filename || fileId,
+    });
+  };
 
+  const executeConfirmDelete = async () => {
+    if (!deleteConfirm) return;
+    setIsDeleting(true);
     try {
-      try {
-        await FileService.deleteEncryptedFile(fileId);
-      } catch (apiErr: any) {
-        // Ignore 404 for session-only files that were never uploaded to backend
-        if (apiErr?.response?.status !== 404) {
-          throw apiErr;
+      if (deleteConfirm.mode === 'single') {
+        const { fileId } = deleteConfirm;
+        try {
+          await FileService.deleteEncryptedFile(fileId);
+        } catch (apiErr: any) {
+          // Ignore 404 for session-only files that were never uploaded to backend
+          if (apiErr?.response?.status !== 404) {
+            throw apiErr;
+          }
         }
+        await SessionFileManager.removeFile(fileId);
+        toast.success('File đã được xóa thành công');
+      } else {
+        const ids = Array.from(selectedFiles);
+        await FileService.deleteMultipleUserFiles(ids);
+        for (const id of ids) {
+          await SessionFileManager.removeFile(id);
+        }
+        toast.success(`Đã xóa ${ids.length} file thành công`);
+        setSelectedFiles(new Set());
       }
-      await SessionFileManager.removeFile(fileId);
-      toast.success('File đã được xóa thành công');
+      setDeleteConfirm(null);
       fetchFiles(currentPage, searchQuery, selectedAlgorithm);
     } catch (error: any) {
       toast.error(`Lỗi xóa file: ${error.response?.data?.detail || error.message}`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -506,23 +535,9 @@ const FilesPage: React.FC = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (selectedFiles.size === 0) return;
-    
-    if (!confirm(`Bạn có chắc chắn muốn xóa ${selectedFiles.size} file đã chọn?`)) return;
-
-    try {
-      const ids = Array.from(selectedFiles);
-      await FileService.deleteMultipleUserFiles(ids);
-      for (const id of ids) {
-        await SessionFileManager.removeFile(id);
-      }
-      toast.success(`Đã xóa ${ids.length} file thành công`);
-      setSelectedFiles(new Set());
-      fetchFiles(currentPage, searchQuery, selectedAlgorithm);
-    } catch (error: any) {
-      toast.error(`Lỗi xóa file: ${error.response?.data?.detail || error.message}`);
-    }
+    setDeleteConfirm({ mode: 'bulk', count: selectedFiles.size });
   };
 
   const toggleFileSelection = (fileId: string) => {
@@ -829,6 +844,24 @@ const FilesPage: React.FC = () => {
               Đang tải danh sách file...
             </span>
           </div>
+        ) : fetchError ? (
+          <div role="alert" className="text-center py-12 px-4 space-y-3">
+            <ExclamationTriangleIcon className="h-12 w-12 text-red-500 mx-auto" />
+            <p className="text-red-600 dark:text-red-400 text-base font-medium">
+              Không thể tải danh sách tệp trong Kho Vault
+            </p>
+            <p className="text-secondary-500 dark:text-secondary-400 text-sm max-w-md mx-auto">
+              {fetchError}
+            </p>
+            <button
+              type="button"
+              onClick={() => fetchFiles(currentPage, searchQuery, selectedAlgorithm)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-colors"
+            >
+              <ArrowPathIcon className="h-4 w-4" />
+              Thử lại
+            </button>
+          </div>
         ) : files.length === 0 ? (
           <div className="text-center py-12 px-4">
             <DocumentTextIcon className="h-12 w-12 text-secondary-400 mx-auto mb-4" />
@@ -971,6 +1004,43 @@ const FilesPage: React.FC = () => {
         onClose={() => setDecryptModal({ isOpen: false, file: null })}
         onDecrypt={handleDecryptFile}
       />
+
+      {/* Accessible Delete Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteConfirm)}
+        onClose={() => {
+          if (!isDeleting) setDeleteConfirm(null);
+        }}
+        title="Xác nhận xóa tệp"
+        size="small"
+      >
+        <div data-testid="confirm-delete-modal" className="space-y-4">
+          <p className="text-sm text-secondary-600 dark:text-secondary-300">
+            {deleteConfirm?.mode === 'bulk'
+              ? `Bạn có chắc chắn muốn xóa vĩnh viễn ${deleteConfirm.count} tệp đã chọn khỏi Kho Vault? Hành động này không thể hoàn tác.`
+              : `Bạn có chắc chắn muốn xóa vĩnh viễn tệp "${deleteConfirm?.filename || ''}" khỏi Kho Vault? Hành động này không thể hoàn tác.`}
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => setDeleteConfirm(null)}
+              className="px-4 py-2 rounded-lg border border-secondary-300 dark:border-secondary-600 text-sm font-medium text-secondary-700 dark:text-secondary-200 hover:bg-secondary-100 dark:hover:bg-secondary-700 disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              data-testid="confirm-delete-btn"
+              disabled={isDeleting}
+              onClick={executeConfirmDelete}
+              className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold disabled:opacity-50"
+            >
+              {isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

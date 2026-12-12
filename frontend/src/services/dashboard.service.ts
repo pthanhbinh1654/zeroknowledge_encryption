@@ -46,7 +46,7 @@ export class DashboardService {
   /**
    * Lấy thống kê tổng quan cho dashboard - Sử dụng dữ liệu thực từ session storage và MongoDB
    */
-  static async getDashboardStats(): Promise<DashboardStats> {
+  static async getDashboardStats(options?: { throwOnError?: boolean }): Promise<DashboardStats> {
     try {
       // Try to get real data from backend first
       const response = await ApiClient.get<any>('/dashboard/stats');
@@ -69,6 +69,9 @@ export class DashboardService {
         recent_files: filesData.recent_files || []
       };
     } catch (error: any) {
+      if (options?.throwOnError) {
+        throw error;
+      }
       // Check if it's a real network error or just no data
       if (error.code === 'NETWORK_ERROR' || error.message?.includes('Network Error')) {
         console.info('🔄 Backend not available, using persistent session data');

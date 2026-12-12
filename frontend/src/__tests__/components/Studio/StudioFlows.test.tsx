@@ -72,7 +72,7 @@ describe('Local-First ZK-PQC Studio UI Flows (Zero Login Required)', () => {
     const plaintext = new TextEncoder().encode('Hello from .zkenc v1 auto-inspector!');
     const enc = await ZeroKnowledgeEncryption.encrypt(plaintext, {
       algorithm: 'AES-256-GCM',
-      password: 'MyVaultPassword!2026',
+      password: 'test-vault-password-2026',
       keyDerivation: 'PBKDF2',
     });
     enc.metadata.filename = 'hello.txt';
@@ -95,7 +95,7 @@ describe('Local-First ZK-PQC Studio UI Flows (Zero Login Required)', () => {
     });
 
     fireEvent.change(screen.getByTestId('decrypt-password-input'), {
-      target: { value: 'MyVaultPassword!2026' },
+      target: { value: 'test-vault-password-2026' },
     });
     fireEvent.click(screen.getByTestId('decrypt-submit-btn'));
 

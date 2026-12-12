@@ -66,6 +66,7 @@ const RequestDropzonePage: React.FC = () => {
   const [activeId, setActiveId] = useState<string>(() => loadSavedDropzones()[0]?.requestId || '');
   const [submissions, setSubmissions] = useState<ReceivedSubmission[]>([]);
   const [isLoadingInbox, setIsLoadingInbox] = useState(false);
+  const [inboxError, setInboxError] = useState<{ detail?: string } | null>(null);
   const [decryptingSubId, setDecryptingSubId] = useState<string | null>(null);
   const [decryptedSubs, setDecryptedSubs] = useState<
     Record<string, { data: Uint8Array; filename: string }>
@@ -86,17 +87,20 @@ const RequestDropzonePage: React.FC = () => {
   const fetchInbox = useCallback(async (dz: SavedRequestDropzone | null) => {
     if (!dz) {
       setSubmissions([]);
+      setInboxError(null);
       return;
     }
     setIsLoadingInbox(true);
+    setInboxError(null);
     try {
       const res = await apiClient.get<{ submissions: ReceivedSubmission[] }>(
         `/handoff/requests/${dz.requestId}/submissions`,
         { headers: { 'X-Owner-Token': dz.ownerToken } }
       );
       setSubmissions(res.data.submissions || []);
-    } catch {
+    } catch (err: any) {
       setSubmissions([]);
+      setInboxError({ detail: err?.response?.data?.detail });
     } finally {
       setIsLoadingInbox(false);
     }
@@ -401,6 +405,26 @@ const RequestDropzonePage: React.FC = () => {
 
                     {isLoadingInbox ? (
                       <div className="text-xs text-secondary-500 py-4">{t('Checking inbox...', 'Đang kiểm tra hộp thư...')}</div>
+                    ) : inboxError ? (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/70 dark:bg-red-950/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-red-700 dark:text-red-300"
+                      >
+                        <span>
+                          {inboxError.detail ||
+                            t(
+                              'Could not reach server to check inbox.',
+                              'Không thể kết nối máy chủ để kiểm tra hộp thư.'
+                            )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => fetchInbox(activeDropzone)}
+                          className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold shrink-0"
+                        >
+                          {t('Retry', 'Thử lại')}
+                        </button>
+                      </div>
                     ) : submissions.length === 0 ? (
                       <div className="text-xs text-secondary-500 py-4">
                         {t(

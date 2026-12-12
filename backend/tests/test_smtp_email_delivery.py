@@ -15,6 +15,7 @@ DATA, UTF-8 MIME decoding) across:
   5. Live `smtp_configured` status exposed via GET /api/user/settings
 """
 
+import contextlib
 import email
 import json
 import re
@@ -52,10 +53,8 @@ class _LocalTestSMTPServer:
 
     def stop(self) -> None:
         self._stop_event.set()
-        try:
+        with contextlib.suppress(OSError):
             self._sock.close()
-        except OSError:
-            pass
         self._thread.join(timeout=2.0)
 
     def _serve(self) -> None:
@@ -136,12 +135,10 @@ class _LocalTestSMTPServer:
                     else:
                         conn.sendall(b"250 OK\r\n")
         except OSError:
-            pass
+            return
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 conn.close()
-            except OSError:
-                pass
 
 
 def _decode_mime(raw: str) -> Tuple[str, str]:
@@ -217,7 +214,7 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
     client = TestClient(app)
     uid = uuid.uuid4().hex[:8]
     user_email = f"smtp-{uid}@example.com"
-    password = "SmtpStrongPass!2026"
+    password = "test-SmtpStrongPass!2026"
 
     # 1) Register with require_otp=False so we can enable 2FA and test real SMTP 2FA flow
     reg = client.post(
@@ -266,7 +263,7 @@ def test_real_smtp_2fa_otp_notifications_utf8_and_settings_toggle(local_smtp):
 
     # Change password in Settings -> Password Changed email MUST be sent when security_alerts=True
     local_smtp.messages.clear()
-    new_password = "SmtpChangedPass!2027"
+    new_password = "test-SmtpChangedPass!2027"
     chg_pw = client.post(
         "/api/auth/change-password",
         json={"current_password": password, "new_password": new_password},

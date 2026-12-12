@@ -50,6 +50,7 @@ const Dashboard: React.FC = () => {
     security: 'healthy',
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const formatFileSize = (bytes: number): string => {
     if (!bytes || bytes <= 0) return '0 B';
@@ -61,11 +62,16 @@ const Dashboard: React.FC = () => {
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(false);
     try {
       const [statsRes, healthRes] = await Promise.allSettled([
-        DashboardService.getDashboardStats(),
+        DashboardService.getDashboardStats({ throwOnError: true }),
         DashboardService.getSystemHealth(),
       ]);
+
+      if (statsRes.status === 'rejected') {
+        setLoadError(true);
+      }
 
       if (statsRes.status === 'fulfilled') {
         const val: any = statsRes.value || {};
@@ -129,6 +135,26 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {loadError && !isLoading && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <span>
+            {t(
+              'Unable to load latest Vault metrics from server. Showing cached or empty counters.',
+              'Không thể tải thống kê Vault mới nhất từ máy chủ.'
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={loadData}
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
+          >
+            {t('Retry', 'Thử lại')}
+          </button>
+        </div>
+      )}
       {/* Welcome & Quick Workflows */}
       <div className="rounded-2xl border border-secondary-200 dark:border-secondary-800 bg-white dark:bg-secondary-900 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

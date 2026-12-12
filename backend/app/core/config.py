@@ -96,7 +96,7 @@ class Settings(BaseSettings):
 
     # Cấu hình ứng dụng
     APP_NAME: str = "Zero-Knowledge PQC File Encryption API"
-    VERSION: str = "1.1.1"
+    VERSION: str = "2.0.1"
     DEBUG: bool = False
     ENVIRONMENT: str = "development"
     TESTING: bool = False

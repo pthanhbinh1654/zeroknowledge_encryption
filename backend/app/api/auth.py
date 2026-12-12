@@ -293,8 +293,8 @@ async def login_user(login_data: UserLogin, request: Request):
         user = user_service.get_user_by_email(login_data.email)
         if not user:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Tài khoản không tồn tại",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sai tài khoản hoặc mật khẩu",
             )
 
         user_id = str(user["_id"])
@@ -563,10 +563,12 @@ async def request_password_reset(otp_request: OTPRequest, request: Request):
     try:
         user = user_service.get_user_by_email(str(otp_request.email))
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Email không tồn tại trong hệ thống",
-            )
+            # Uniform 200 response prevents account enumeration via password reset
+            return {
+                "success": True,
+                "message": "Nếu email tồn tại trong hệ thống, mã OTP đã được gửi",
+                "development_otp": None,
+            }
 
         otp_code = otp_service.create_otp(
             user_id=str(user["_id"]),
@@ -579,7 +581,7 @@ async def request_password_reset(otp_request: OTPRequest, request: Request):
 
         return {
             "success": True,
-            "message": "OTP đã được gửi đến email của bạn",
+            "message": "Nếu email tồn tại trong hệ thống, mã OTP đã được gửi",
             "development_otp": _dev_otp_if_unconfigured(otp_code),
         }
     except HTTPException:
@@ -599,7 +601,8 @@ async def verify_password_reset_otp(otp_data: OTPVerify, request: Request):
         user = user_service.get_user_by_email(str(otp_data.email))
         if not user:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired OTP",
             )
 
         user_id = str(user["_id"])
@@ -645,7 +648,8 @@ async def reset_password(reset_data: PasswordReset, request: Request):
         user = user_service.get_user_by_email(str(reset_data.email))
         if not user:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired password reset request",
             )
 
         user_id = str(user["_id"])

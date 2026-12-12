@@ -331,12 +331,12 @@ test.describe('Full-App Bug-Hunt E2E Suite (Crypto Lab, Handoff Edge Cases, Auth
     await renameInput.press('Enter');
     await expect(page.locator('table')).toContainText(`renamed-doc-${uniqueSuffix}.txt`);
 
-    // Delete file in Vault -> must persist deleted after page reload!
-    page.once('dialog', (dialog) => dialog.accept());
+    // Delete file in Vault -> confirm in accessible modal & persist deleted after page reload!
     await page
       .locator('table tbody tr', { hasText: `renamed-doc-${uniqueSuffix}.txt` })
       .locator('button[title="Xóa file"]')
       .click();
+    await page.getByTestId('confirm-delete-btn').click();
     await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);
     await page.reload();
     await expect(page.locator('body')).not.toContainText(`renamed-doc-${uniqueSuffix}.txt`);

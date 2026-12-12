@@ -148,7 +148,7 @@ describe('Post-Quantum Cryptography & Authenticated Hybrid Encryption', () => {
 
       const enc = await ZeroKnowledgeEncryption.encrypt(samplePayload, {
         algorithm: 'AES-256-GCM',
-        password: 'CombinedSignPassword!2026',
+        password: 'test-CombinedSignPassword!2026',
         keyDerivation: 'PBKDF2',
         enableSigning: true,
         signingAlgorithm: 'Dilithium3',
@@ -164,7 +164,7 @@ describe('Post-Quantum Cryptography & Authenticated Hybrid Encryption', () => {
       const dec = await ZeroKnowledgeEncryption.decrypt(
         enc.encryptedData,
         enc.metadata,
-        'CombinedSignPassword!2026'
+        'test-CombinedSignPassword!2026'
       );
       expect(dec.verified).toBe(true);
       expect(Array.from(dec.decryptedData)).toEqual(Array.from(samplePayload));

@@ -39,7 +39,7 @@ def test_production_fail_fast_rejects_insecure_secret_key():
         Settings(
             ENVIRONMENT="production",
             TESTING=False,
-            SECRET_KEY="too-short-secret",
+            SECRET_KEY="test-short-key",
         )
 
     valid = Settings(

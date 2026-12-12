@@ -75,6 +75,7 @@ lerna-debug.log*
 dist/
 dist-ssr/
 build/
+.vite/
 .cache/
 *.local
 

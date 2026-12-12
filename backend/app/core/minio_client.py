@@ -118,8 +118,8 @@ class MinIOClient:
                     try:
                         response.close()
                         response.release_conn()
-                    except Exception:
-                        pass
+                    except Exception as close_err:
+                        logger.debug(f"Ignored MinIO response close error: {close_err}")
         logger.error(f"Error downloading file from MinIO: {file_name}")
         return None
 

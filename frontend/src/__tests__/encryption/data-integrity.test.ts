@@ -81,7 +81,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'binary-test-password',
+        password: 'test-binary-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -92,7 +92,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'binary-test-password'
+        'test-binary-password'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -108,7 +108,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'Camellia-CTR+HMAC' as const,
-        password: 'medium-file-password',
+        password: 'test-medium-file-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -119,7 +119,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'medium-file-password'
+        'test-medium-file-password'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -145,7 +145,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'large-file-password',
+        password: 'test-large-file-password',
         keyDerivation: 'Argon2id' as const,
         chunkSize: 10 * 1024 * 1024 // 10MB chunks
       };
@@ -159,7 +159,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decryptLargeFile(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'large-file-password'
+        'test-large-file-password'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -179,7 +179,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'empty-file-password',
+        password: 'test-empty-file-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -190,7 +190,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'empty-file-password'
+        'test-empty-file-password'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -206,7 +206,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'unicode-password-🔐',
+        password: 'test-unicode-password-🔐',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -217,7 +217,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'unicode-password-🔐'
+        'test-unicode-password-🔐'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -236,7 +236,7 @@ describe('Data Integrity Tests', () => {
 
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'special-chars-password',
+        password: 'test-special-chars-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -248,7 +248,7 @@ describe('Data Integrity Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'special-chars-password'
+        'test-special-chars-password'
       );
 
       // Kiểm tra tính toàn vẹn
@@ -263,7 +263,7 @@ describe('Data Integrity Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'corruption-test',
+        password: 'test-corruption-pass',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -279,7 +279,7 @@ describe('Data Integrity Tests', () => {
         ZeroKnowledgeEncryption.decrypt(
           corruptedData,
           encryptResult.metadata,
-          'corruption-test'
+          'test-corruption-pass'
         )
       ).rejects.toThrow();
     });
@@ -289,7 +289,7 @@ describe('Data Integrity Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'tampering-test',
+        password: 'test-tampering-pass',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -305,7 +305,7 @@ describe('Data Integrity Tests', () => {
         ZeroKnowledgeEncryption.decrypt(
           encryptResult.encryptedData,
           tamperedMetadata,
-          'tampering-test'
+          'test-tampering-pass'
         )
       ).rejects.toThrow();
     });

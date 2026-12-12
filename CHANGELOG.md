@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.1] — Production Hardening, Anti-Enumeration, DOM Resilience & Zero-Silent-Failure UX
+
+### Security & Standards
+- **Anti-Account-Enumeration (`backend/app/api/auth.py`):** `POST /api/auth/login` now returns a uniform `401` for nonexistent emails and wrong passwords, and `POST /api/auth/request-password-reset` returns a uniform `200 OK` without leaking whether an email is registered (matching `/api/auth/request-otp`). Added `test_auth_anti_enumeration` regression test.
+- **RFC 5987 Export Headers (`backend/app/api/security.py`):** Audit log CSV export now sets `Content-Disposition: attachment; filename="<ascii>"; filename*=UTF-8''<encoded>` with `text/csv; charset=utf-8`.
+- **Attribution & Metadata Sync:** Added root `NOTICE` file, added `"license": "MIT"` & `"author"` to `frontend/package.json`, synchronized `VERSION = "2.0.1"` across frontend and backend, and added `.vite/` to `.gitignore`.
+
+### Frontend Resilience & UX
+- **Chrome Translate / Extension Crash Guard & `ErrorBoundary`:** Added `translate="no" class="notranslate"` and `<meta name="google" content="notranslate">` in `frontend/index.html`, installed a safe `Node.prototype.removeChild` / `insertBefore` DOM guard in `frontend/src/main.tsx`, and wrapped `<App />` in a bilingual `ErrorBoundary`.
+- **Single Non-Overlapping Toast Host (`main.tsx`, `App.tsx`):** Removed the duplicate `<Toaster />` mount from `main.tsx` and offset the single `<Toaster />` (`top: 68px`) in `App.tsx` so toasts never obscure top-right navigation controls.
+- **Accessible Delete Confirmation Modal (`FilesPage.tsx`):** Replaced both native `window.confirm()` dialogs (single and bulk Vault deletion) with an accessible Headless UI `<Modal>` dialog.
+- **Non-Silent Error States with Retry:** Upgraded `FilesPage.tsx`, `RequestDropzonePage.tsx`, `Dashboard.tsx`, and `ProfilePage.tsx` so API/network failures render explicit error states with a **Retry** button instead of silently presenting `0 files` or an empty inbox.
+
+---
+
 ## [2.0.0] — Zero-Knowledge PQC Handoff, Adaptive Limits, Modular Docs & Verified SMTP
 
 ### Added

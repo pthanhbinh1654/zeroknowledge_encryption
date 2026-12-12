@@ -51,7 +51,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'empty-file-password',
+        password: 'test-empty-file-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -64,7 +64,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'empty-file-password'
+        'test-empty-file-password'
       );
 
       expect(decryptResult.decryptedData.length).toBe(0);
@@ -76,7 +76,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'single-byte-password',
+        password: 'test-single-byte-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -84,7 +84,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'single-byte-password'
+        'test-single-byte-password'
       );
 
       expect(decryptResult.decryptedData.length).toBe(1);
@@ -98,7 +98,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'unicode-filename-password',
+        password: 'test-unicode-filename-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -108,7 +108,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'unicode-filename-password'
+        'test-unicode-filename-password'
       );
 
       expect(decryptResult.verified).toBe(true);
@@ -119,7 +119,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'Camellia-CTR+HMAC' as const,
-        password: 'special-chars-password',
+        password: 'test-special-chars-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -129,7 +129,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'special-chars-password'
+        'test-special-chars-password'
       );
 
       expect(decryptResult.verified).toBe(true);
@@ -140,7 +140,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'space-filename-password',
+        password: 'test-space-filename-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -153,7 +153,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'hidden-file-password',
+        password: 'test-hidden-file-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -166,7 +166,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'long-filename-password',
+        password: 'test-long-filename-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -179,7 +179,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'no-extension-password',
+        password: 'test-no-extension-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -195,7 +195,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'null-bytes-password',
+        password: 'test-null-bytes-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -203,7 +203,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'null-bytes-password'
+        'test-null-bytes-password'
       );
 
       // Kiểm tra null bytes được bảo toàn
@@ -215,7 +215,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'unicode-content-password-🔐',
+        password: 'test-unicode-content-password-🔐',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -223,7 +223,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'unicode-content-password-🔐'
+        'test-unicode-content-password-🔐'
       );
 
       const decryptedText = new TextDecoder().decode(decryptResult.decryptedData);
@@ -236,7 +236,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'Camellia-CTR+HMAC' as const,
-        password: 'binary-password',
+        password: 'test-binary-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -244,7 +244,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'binary-password'
+        'test-binary-password'
       );
 
       // So sánh byte-by-byte
@@ -260,7 +260,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'exact-chunk-password',
+        password: 'test-exact-chunk-password',
         keyDerivation: 'Argon2id' as const,
         chunkSize: 10 * 1024 * 1024 // 10MB
       };
@@ -275,7 +275,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ChunkedEncryption.decryptLargeFile(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'exact-chunk-password'
+        'test-exact-chunk-password'
       );
 
       expect(decryptResult.decryptedData.length).toBe(10 * 1024 * 1024);
@@ -293,7 +293,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'XChaCha20-Poly1305' as const,
-        password: 'multi-special-password',
+        password: 'test-multi-special-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -303,7 +303,7 @@ describe('Edge Cases Tests', () => {
       const decryptResult = await ZeroKnowledgeEncryption.decrypt(
         encryptResult.encryptedData,
         encryptResult.metadata,
-        'multi-special-password'
+        'test-multi-special-password'
       );
 
       // Giải nén và kiểm tra từng file
@@ -323,7 +323,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'corruption-test',
+        password: 'test-corruption-pass',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -337,7 +337,7 @@ describe('Edge Cases Tests', () => {
         ZeroKnowledgeEncryption.decrypt(
           encryptResult.encryptedData,
           corruptedMetadata,
-          'corruption-test'
+          'test-corruption-pass'
         )
       ).rejects.toThrow();
     });
@@ -347,7 +347,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'correct-password',
+        password: 'test-correct-password',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -367,7 +367,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'metadata-test',
+        password: 'test-metadata-pass',
         keyDerivation: 'Argon2id' as const
       };
 
@@ -381,7 +381,7 @@ describe('Edge Cases Tests', () => {
         ZeroKnowledgeEncryption.decrypt(
           encryptResult.encryptedData,
           incompleteMetadata,
-          'metadata-test'
+          'test-metadata-pass'
         )
       ).rejects.toThrow();
     });
@@ -393,7 +393,7 @@ describe('Edge Cases Tests', () => {
       
       const encryptionOptions = {
         algorithm: 'AES-256-GCM' as const,
-        password: 'rapid-test',
+        password: 'test-rapid-pass',
         keyDerivation: 'Argon2id' as const
       };
 

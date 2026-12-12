@@ -15,7 +15,7 @@ describe('Unified .zkenc v1 Container Format & PQC Benchmark', () => {
     const plaintext = new TextEncoder().encode('Zero-Knowledge .zkenc v1 test payload 🔐');
     const enc = await ZeroKnowledgeEncryption.encrypt(plaintext, {
       algorithm: 'AES-256-GCM',
-      password: 'StrongPassword!2026',
+      password: 'test-StrongPassword!2026',
       keyDerivation: 'PBKDF2',
     });
     enc.metadata.filename = 'report-tiếng-việt.txt';
@@ -37,7 +37,7 @@ describe('Unified .zkenc v1 Container Format & PQC Benchmark', () => {
     const decrypted = await ZeroKnowledgeEncryption.decrypt(
       unpacked.encryptedData,
       unpacked.metadata,
-      'StrongPassword!2026'
+      'test-StrongPassword!2026'
     );
     expect(new TextDecoder().decode(decrypted.decryptedData)).toBe(
       'Zero-Knowledge .zkenc v1 test payload 🔐'
@@ -88,7 +88,7 @@ describe('Unified .zkenc v1 Container Format & PQC Benchmark', () => {
     const plaintext = new TextEncoder().encode('legacy compatibility check');
     const enc = await ZeroKnowledgeEncryption.encrypt(plaintext, {
       algorithm: 'AES-256-GCM',
-      password: 'legacy-password',
+      password: 'test-legacy-password',
       keyDerivation: 'PBKDF2',
     });
 
@@ -105,7 +105,7 @@ describe('Unified .zkenc v1 Container Format & PQC Benchmark', () => {
     const dec = await ZeroKnowledgeEncryption.decrypt(
       unpacked.encryptedData,
       unpacked.metadata,
-      'legacy-password'
+      'test-legacy-password'
     );
     expect(new TextDecoder().decode(dec.decryptedData)).toBe('legacy compatibility check');
 
